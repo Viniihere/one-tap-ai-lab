@@ -1,0 +1,1115 @@
+<<<FILE:src/types/index.ts>>>
+export type DataProvenance =
+  | 'BROWSER_MEASURED'
+  | 'VERIFIED_SPEC'
+  | 'USER_ENTERED'
+  | 'ESTIMATED'
+  | 'UNKNOWN';
+
+export type NavigationTab =
+  | 'dashboard'
+  | 'device'
+  | 'player'
+  | 'hud'
+  | 'analyzer'
+  | 'simulator'
+  | 'optimizer'
+  | 'weapons'
+  | 'knowledge'
+  | 'settings';
+
+export type PlaystyleClaw = '2-finger' | '3-finger' | '4-finger-claw' | '5-finger-claw';
+
+export type FingerId =
+  | 'LEFT_THUMB'
+  | 'LEFT_INDEX'
+  | 'LEFT_MIDDLE'
+  | 'RIGHT_THUMB'
+  | 'RIGHT_INDEX';
+
+export interface SensitivityValues {
+  general: number;
+  redDot: number;
+  scope2x: number;
+  scope4x: number;
+  sniperScope: number;
+  freeLook: number;
+}
+
+export interface AdditionalGameSettings {
+  aimPrecision: 'Default' | 'Precise on Scope' | 'Full Control';
+  leftFireButton: 'Always' | 'Scope Only';
+  holdFireToScope: boolean;
+  quickWeaponSwitch: boolean;
+  quickReload: boolean;
+  glooWallSmartThrow: boolean;
+  fireButtonSizePercent: number;
+  graphicsQuality: 'Smooth' | 'Standard' | 'Ultra' | 'Max';
+  fpsSetting: 'Normal' | 'High';
+  highResEnabled: boolean;
+  shadowEnabled: boolean;
+}
+
+export interface SensitivityProfile {
+  id: string;
+  playerId: string;
+  name: string;
+  tag: 'CURRENT' | 'BALANCED_ONE_TAP' | 'FAST_ONE_TAP' | 'PRECISION_ONE_TAP' | 'CUSTOM';
+  gameVersion: string;
+  scaleMax: 200 | 100;
+  values: SensitivityValues;
+  additionalSettings: AdditionalGameSettings;
+  dpiSmallestWidth: number | null;
+  dpiNotes: string;
+  verifiedByGameplay: boolean;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SensitivityHistoryEntry {
+  id: string;
+  playerId: string;
+  profileId: string;
+  profileName: string;
+  previousValues: SensitivityValues | null;
+  newValues: SensitivityValues;
+  previousFireButtonSize: number | null;
+  newFireButtonSize: number;
+  reason: string;
+  evidenceSummary: string;
+  changeType: 'CREATED' | 'MANUAL_EDIT' | 'ROLLBACK' | 'OPTIMIZER_CANDIDATE';
+  createdAt: string;
+}
+
+export interface DeviceHardwareField<T> {
+  value: T;
+  provenance: DataProvenance;
+}
+
+export interface BrowserProbeSnapshot {
+  capturedAt: string;
+  viewportWidthCss: number;
+  viewportHeightCss: number;
+  screenWidthCss: number;
+  screenHeightCss: number;
+  devicePixelRatio: number;
+  estimatedRefreshRateHz: number | null;
+  frameJitterMs: number | null;
+  hardwareConcurrency: number | null;
+  deviceMemoryGb: number | null;
+  maxTouchPoints: number;
+  userAgentSummary: string;
+}
+
+export interface DeviceProfile {
+  id: string;
+  label: string;
+  brand: string;
+  model: string;
+  ramGb: DeviceHardwareField<number>;
+  storageGb: DeviceHardwareField<number>;
+  chipset: DeviceHardwareField<string>;
+  displaySizeInches: DeviceHardwareField<number | null>;
+  resolutionWidthPx: DeviceHardwareField<number | null>;
+  resolutionHeightPx: DeviceHardwareField<number | null>;
+  refreshRateHz: DeviceHardwareField<number | null>;
+  touchSamplingHz: DeviceHardwareField<number | null>;
+  androidVersion: DeviceHardwareField<string>;
+  osSkin: DeviceHardwareField<string>;
+  smallestWidthDpi: DeviceHardwareField<number | null>;
+  thermalProfile: DeviceHardwareField<string>;
+  browserSnapshot: BrowserProbeSnapshot | null;
+  confidenceScore: number;
+  updatedAt: string;
+}
+
+export type TouchExerciseType =
+  | 'SHORT_VERTICAL'
+  | 'LONG_VERTICAL'
+  | 'HORIZONTAL'
+  | 'DIAGONAL_ONE_TAP';
+
+export interface TouchCalibrationTrial {
+  id: string;
+  exerciseType: TouchExerciseType;
+  finger: FingerId;
+  distancePx: number;
+  durationMs: number;
+  speedPxPerSec: number;
+  angleDeg: number;
+  straightnessRatio: number;
+  createdAt: string;
+}
+
+export interface TouchCalibrationSummary {
+  totalTrials: number;
+  avgShortDistancePx: number | null;
+  avgLongDistancePx: number | null;
+  avgVerticalSpeedPxPerSec: number | null;
+  avgHorizontalSpeedPxPerSec: number | null;
+  avgDiagonalSpeedPxPerSec: number | null;
+  thumbConsistencyPct: number | null;
+  indexConsistencyPct: number | null;
+  overallConsistencyPct: number | null;
+}
+
+export interface TouchCalibrationSession {
+  id: string;
+  playerId: string;
+  deviceId: string;
+  trials: TouchCalibrationTrial[];
+  summary: TouchCalibrationSummary;
+  createdAt: string;
+}
+
+export type HudControlType =
+  | 'FIRE'
+  | 'LEFT_FIRE'
+  | 'SCOPE'
+  | 'JOYSTICK'
+  | 'JUMP'
+  | 'CROUCH'
+  | 'PRONE'
+  | 'GLOO_WALL'
+  | 'WEAPON_SWITCH'
+  | 'PRIMARY_WEAPON'
+  | 'SECONDARY_WEAPON'
+  | 'MEDKIT'
+  | 'BACKPACK'
+  | 'SPRINT'
+  | 'RELOAD'
+  | 'GRENADE'
+  | 'CUSTOM';
+
+export interface HudButton {
+  id: string;
+  type: HudControlType;
+  label: string;
+  xPercent: number;
+  yPercent: number;
+  sizePercent: number;
+  opacityPercent: number;
+  assignedFinger: FingerId;
+  detectionSource: 'OCR_TEXT' | 'CV_HOTSPOT' | 'MANUAL';
+  confidence: number;
+}
+
+export interface HudOverlap {
+  aId: string;
+  bId: string;
+  overlapRatio: number;
+}
+
+export interface HudLayout {
+  id: string;
+  playerId: string;
+  name: string;
+  aspectRatioLabel: '20:9' | '16:9' | 'CUSTOM';
+  screenshotDataUrl: string | null;
+  buttons: HudButton[];
+  overlaps: HudOverlap[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ShotOutcome =
+  | 'HEADSHOT'
+  | 'BODY_SHOT'
+  | 'OVERSHOOT'
+  | 'UNDERSHOOT'
+  | 'MISS_RECOIL'
+  | 'UNCLASSIFIED';
+
+export interface AimTrajectorySample {
+  timestampSec: number;
+  estDragDx: number;
+  estDragDy: number;
+  estDragSpeed: number;
+  estStability: number;
+  flashScore: number;
+  redHitScore: number;
+  bodyHitScore: number;
+  movementActivity: number;
+}
+
+export interface ShotEvent {
+  id: string;
+  timestampSec: number;
+  outcome: ShotOutcome;
+  source: 'CV_ESTIMATED' | 'USER_ANNOTATED';
+  estDragDirection: 'VERTICAL' | 'DIAGONAL' | 'HORIZONTAL' | 'MINIMAL';
+  estPreFireDragPx: number;
+  estPostFireOvershootPx: number;
+  estPreFireDurationMs: number;
+  movingWhileShooting: boolean;
+  confidence: number;
+  note: string;
+  annotatedFrameDataUrl: string | null;
+}
+
+export interface GameplayIssueDiagnosis {
+  id: string;
+  issue: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  evidence: string;
+  recommendationHint: string;
+}
+
+export interface GameplayAnalysisReport {
+  id: string;
+  playerId: string;
+  fileName: string;
+  fileSizeMb: number;
+  videoWidth: number;
+  videoHeight: number;
+  durationSec: number;
+  analyzedWindowSec: { start: number; end: number };
+  sampleFps: number;
+  weaponName: string;
+  gameMode: string;
+  sensitivitySnapshot: SensitivityValues;
+  sensitivityProfileId: string | null;
+  notes: string;
+  cvBackendLabel: string;
+  samples: AimTrajectorySample[];
+  shots: ShotEvent[];
+  metrics: {
+    totalShots: number;
+    headshotCount: number;
+    bodyShotCount: number;
+    overshootCount: number;
+    undershootCount: number;
+    headshotRatePct: number | null;
+    bodyShotRatePct: number | null;
+    avgEstDragSpeed: number;
+    avgEstDragDistance: number;
+    aimStabilityScore: number;
+    movingShotPct: number;
+  };
+  diagnoses: GameplayIssueDiagnosis[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FingerAssignment {
+  finger: FingerId;
+  actions: string[];
+}
+
+export interface MovementFingerprint {
+  status: 'UNMEASURED' | 'CALIBRATING' | 'ACTIVE';
+  sampleCount: number;
+  avgDragSpeedPxPerSec: number | null;
+  typicalDragDistancePx: number | null;
+  shortSwipeAvgPx?: number | null;
+  longSwipeAvgPx?: number | null;
+  verticalSwipeSpeedPxPerSec?: number | null;
+  horizontalSwipeSpeedPxPerSec?: number | null;
+  diagonalSwipeSpeedPxPerSec?: number | null;
+  calibrationConsistencyPct?: number | null;
+  aimStabilityScore: number | null;
+  dominantAimIssue: string | null;
+  preferredEngagementRange: 'Close' | 'Mid' | 'Long' | 'Mixed';
+  updatedAt: string | null;
+}
+
+export interface PlayerProfile {
+  id: string;
+  callsign: string;
+  game: 'Free Fire MAX';
+  gameVersion: string;
+  playstyle: PlaystyleClaw;
+  deviceId: string;
+  activeSensitivityProfileId: string;
+  activeHudLayoutId?: string | null;
+  preferredNetworkMs: { min: number; max: number };
+  goals: string[];
+  fingerMapping: FingerAssignment[];
+  movementFingerprint: MovementFingerprint;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppPreferences {
+  freeModeLocked: boolean;
+  paidIntegrationsEnabled: false;
+  activePlayerId: string;
+}
+
+export interface LabExportBundle {
+  schemaVersion: number;
+  exportedAt: string;
+  appName: 'ONE TAP AI LAB';
+  players: PlayerProfile[];
+  devices: DeviceProfile[];
+  sensitivityProfiles: SensitivityProfile[];
+  sensitivityHistory: SensitivityHistoryEntry[];
+  touchCalibrations?: TouchCalibrationSession[];
+  hudLayouts?: HudLayout[];
+  gameplayReports?: GameplayAnalysisReport[];
+}
+<<<FILE:src/database/indexedDb.ts>>>
+import type {
+  AppPreferences,
+  DeviceProfile,
+  GameplayAnalysisReport,
+  HudLayout,
+  LabExportBundle,
+  PlayerProfile,
+  SensitivityHistoryEntry,
+  SensitivityProfile,
+  TouchCalibrationSession
+} from '../types';
+
+const DB_NAME = 'OneTapAiLabDB';
+const DB_VERSION = 3;
+const PREFS_KEY = 'one_tap_ai_lab_prefs_v1';
+
+export type StoreName =
+  | 'players'
+  | 'devices'
+  | 'sensitivityProfiles'
+  | 'sensitivityHistory'
+  | 'touchCalibrations'
+  | 'hudLayouts'
+  | 'gameplayReports';
+
+function openLabDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('players')) {
+        db.createObjectStore('players', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('devices')) {
+        db.createObjectStore('devices', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('sensitivityProfiles')) {
+        const store = db.createObjectStore('sensitivityProfiles', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('sensitivityHistory')) {
+        const store = db.createObjectStore('sensitivityHistory', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('touchCalibrations')) {
+        const store = db.createObjectStore('touchCalibrations', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('hudLayouts')) {
+        const store = db.createObjectStore('hudLayouts', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('gameplayReports')) {
+        const store = db.createObjectStore('gameplayReports', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Failed to open IndexedDB'));
+  });
+}
+
+export async function dbGetAll<T>(storeName: StoreName): Promise<T[]> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAll();
+    req.onsuccess = () => resolve((req.result as T[]) ?? []);
+    req.onerror = () => reject(req.error ?? new Error(`Read failed for ${storeName}`));
+  });
+}
+
+export async function dbPut<T>(storeName: StoreName, record: T): Promise<void> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Write failed for ${storeName}`));
+  });
+}
+
+export async function dbDelete(storeName: StoreName, id: string): Promise<void> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Delete failed for ${storeName}`));
+  });
+}
+
+export async function dbClearAll(): Promise<void> {
+  const db = await openLabDb();
+  const stores: StoreName[] = [
+    'players',
+    'devices',
+    'sensitivityProfiles',
+    'sensitivityHistory',
+    'touchCalibrations',
+    'hudLayouts',
+    'gameplayReports'
+  ];
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, 'readwrite');
+    for (const s of stores) tx.objectStore(s).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed clearing IndexedDB'));
+  });
+}
+
+export function loadPreferences(): AppPreferences | null {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    return raw ? (JSON.parse(raw) as AppPreferences) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePreferences(prefs: AppPreferences): void {
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+}
+
+export async function exportAllLabData(): Promise<LabExportBundle> {
+  const [
+    players,
+    devices,
+    sensitivityProfiles,
+    sensitivityHistory,
+    touchCalibrations,
+    hudLayouts,
+    gameplayReports
+  ] = await Promise.all([
+    dbGetAll<PlayerProfile>('players'),
+    dbGetAll<DeviceProfile>('devices'),
+    dbGetAll<SensitivityProfile>('sensitivityProfiles'),
+    dbGetAll<SensitivityHistoryEntry>('sensitivityHistory'),
+    dbGetAll<TouchCalibrationSession>('touchCalibrations'),
+    dbGetAll<HudLayout>('hudLayouts'),
+    dbGetAll<GameplayAnalysisReport>('gameplayReports')
+  ]);
+  return {
+    schemaVersion: 3,
+    exportedAt: new Date().toISOString(),
+    appName: 'ONE TAP AI LAB',
+    players,
+    devices,
+    sensitivityProfiles,
+    sensitivityHistory,
+    touchCalibrations,
+    hudLayouts,
+    gameplayReports
+  };
+}
+
+export async function importLabBundle(bundle: LabExportBundle): Promise<void> {
+  if (
+    bundle.appName !== 'ONE TAP AI LAB' ||
+    (bundle.schemaVersion !== 1 && bundle.schemaVersion !== 2 && bundle.schemaVersion !== 3)
+  ) {
+    throw new Error('Incompatible backup file format or schema version.');
+  }
+  await dbClearAll();
+  for (const d of bundle.devices) await dbPut('devices', d);
+  for (const p of bundle.players) await dbPut('players', p);
+  for (const sp of bundle.sensitivityProfiles) await dbPut('sensitivityProfiles', sp);
+  for (const sh of bundle.sensitivityHistory) await dbPut('sensitivityHistory', sh);
+  if (bundle.touchCalibrations) {
+    for (const tc of bundle.touchCalibrations) await dbPut('touchCalibrations', tc);
+  }
+  if (bundle.hudLayouts) {
+    for (const hl of bundle.hudLayouts) await dbPut('hudLayouts', hl);
+  }
+  if (bundle.gameplayReports) {
+    for (const gr of bundle.gameplayReports) await dbPut('gameplayReports', gr);
+  }
+}
+
+export async function getStorageQuotaEstimate(): Promise<{
+  supported: boolean;
+  usageBytes: number;
+  quotaBytes: number;
+}> {
+  if (!navigator.storage || !navigator.storage.estimate) {
+    return { supported: false, usageBytes: 0, quotaBytes: 0 };
+  }
+  const est = await navigator.storage.estimate();
+  return {
+    supported: true,
+    usageBytes: est.usage ?? 0,
+    quotaBytes: est.quota ?? 0
+  };
+}
+<<<FILE:src/engines/videoAnalysis/videoAnalyzer.ts>>>
+import type {
+  AimTrajectorySample,
+  GameplayAnalysisReport,
+  GameplayIssueDiagnosis,
+  MovementFingerprint,
+  SensitivityValues,
+  ShotEvent,
+  ShotOutcome
+} from '../../types';
+
+const FRAME_W = 160;
+const FRAME_H = 90;
+
+function extractGrayscale(rgba: Uint8ClampedArray, w: number, h: number): Float32Array {
+  const gray = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i += 1) {
+    const idx = i * 4;
+    gray[i] = rgba[idx] * 0.299 + rgba[idx + 1] * 0.587 + rgba[idx + 2] * 0.114;
+  }
+  return gray;
+}
+
+/**
+ * Estimates camera pan (dx, dy) between frames via 2D block-matching
+ * on two peripheral sky/environment bands (excluding center character/crosshair & HUD edges).
+ * Background shifting DOWN (+shiftY) indicates camera dragging UP (+estDragDy).
+ */
+function estimateCameraDrag(
+  prevGray: Float32Array,
+  currGray: Float32Array,
+  w: number,
+  h: number
+): { dx: number; dy: number } {
+  const regions = [
+    { x0: 24, y0: 14, x1: 56, y1: 36 },
+    { x0: 104, y0: 14, x1: 136, y1: 36 }
+  ];
+  const maxShift = 7;
+  let bestShiftX = 0;
+  let bestShiftY = 0;
+  let bestSad = Number.POSITIVE_INFINITY;
+
+  for (let sy = -maxShift; sy <= maxShift; sy += 2) {
+    for (let sx = -maxShift; sx <= maxShift; sx += 2) {
+      let sad = 0;
+      let count = 0;
+      for (const reg of regions) {
+        for (let y = reg.y0; y < reg.y1; y += 2) {
+          const ny = y + sy;
+          if (ny < 0 || ny >= h) continue;
+          for (let x = reg.x0; x < reg.x1; x += 2) {
+            const nx = x + sx;
+            if (nx < 0 || nx >= w) continue;
+            sad += Math.abs(prevGray[y * w + x] - currGray[ny * w + nx]);
+            count += 1;
+          }
+        }
+      }
+      const meanSad = count > 0 ? sad / count : Number.POSITIVE_INFINITY;
+      if (meanSad < bestSad) {
+        bestSad = meanSad;
+        bestShiftX = sx;
+        bestShiftY = sy;
+      }
+    }
+  }
+
+  // Refine 1px around best coarse shift
+  let fineX = bestShiftX;
+  let fineY = bestShiftY;
+  for (let sy = bestShiftY - 1; sy <= bestShiftY + 1; sy += 1) {
+    for (let sx = bestShiftX - 1; sx <= bestShiftX + 1; sx += 1) {
+      let sad = 0;
+      let count = 0;
+      for (const reg of regions) {
+        for (let y = reg.y0; y < reg.y1; y += 2) {
+          const ny = y + sy;
+          if (ny < 0 || ny >= h) continue;
+          for (let x = reg.x0; x < reg.x1; x += 2) {
+            const nx = x + sx;
+            if (nx < 0 || nx >= w) continue;
+            sad += Math.abs(prevGray[y * w + x] - currGray[ny * w + nx]);
+            count += 1;
+          }
+        }
+      }
+      const meanSad = count > 0 ? sad / count : Number.POSITIVE_INFINITY;
+      if (meanSad < bestSad) {
+        bestSad = meanSad;
+        fineX = sx;
+        fineY = sy;
+      }
+    }
+  }
+
+  // Invert background shift so upward aim drag is positive dy
+  return { dx: -fineX, dy: fineY };
+}
+
+function inspectFrameCues(
+  prevRgba: Uint8ClampedArray,
+  currRgba: Uint8ClampedArray,
+  w: number,
+  h: number
+): {
+  flashScore: number;
+  redHitScore: number;
+  bodyHitScore: number;
+  movementActivity: number;
+} {
+  // Center crosshair flash region (muzzle/recoil spike)
+  let lumDiffSum = 0;
+  let centerCount = 0;
+  for (let y = Math.round(h * 0.38); y < Math.round(h * 0.62); y += 1) {
+    for (let x = Math.round(w * 0.42); x < Math.round(w * 0.58); x += 1) {
+      const idx = (y * w + x) * 4;
+      const prevL = prevRgba[idx] * 0.3 + prevRgba[idx + 1] * 0.59 + prevRgba[idx + 2] * 0.11;
+      const currL = currRgba[idx] * 0.3 + currRgba[idx + 1] * 0.59 + currRgba[idx + 2] * 0.11;
+      lumDiffSum += Math.max(0, currL - prevL);
+      centerCount += 1;
+    }
+  }
+
+  // Target & damage-number color signature in upper-center band
+  let redPixels = 0;
+  let yellowWhitePixels = 0;
+  let targetPixels = 0;
+  for (let y = Math.round(h * 0.22); y < Math.round(h * 0.56); y += 1) {
+    for (let x = Math.round(w * 0.36); x < Math.round(w * 0.64); x += 1) {
+      const idx = (y * w + x) * 4;
+      const r = currRgba[idx];
+      const g = currRgba[idx + 1];
+      const b = currRgba[idx + 2];
+      if (r > 185 && g < 85 && b < 85) redPixels += 1;
+      else if (r > 215 && g > 195 && b < 130) yellowWhitePixels += 1;
+      targetPixels += 1;
+    }
+  }
+
+  // Left-lower joystick region change (movement while shooting estimate)
+  let joyDiff = 0;
+  let joyCount = 0;
+  for (let y = Math.round(h * 0.58); y < Math.round(h * 0.88); y += 2) {
+    for (let x = Math.round(w * 0.06); x < Math.round(w * 0.26); x += 2) {
+      const idx = (y * w + x) * 4;
+      joyDiff +=
+        Math.abs(currRgba[idx] - prevRgba[idx]) +
+        Math.abs(currRgba[idx + 1] - prevRgba[idx + 1]);
+      joyCount += 1;
+    }
+  }
+
+  return {
+    flashScore: Number((lumDiffSum / Math.max(1, centerCount)).toFixed(1)),
+    redHitScore: Number(((redPixels / Math.max(1, targetPixels)) * 100).toFixed(2)),
+    bodyHitScore: Number(((yellowWhitePixels / Math.max(1, targetPixels)) * 100).toFixed(2)),
+    movementActivity: Number((joyDiff / Math.max(1, joyCount * 2)).toFixed(1))
+  };
+}
+
+function renderAnnotatedKeyframe(
+  video: HTMLVideoElement,
+  shotTimeSec: number,
+  dx: number,
+  dy: number,
+  outcome: ShotOutcome
+): string {
+  const cw = 320;
+  const ch = 180;
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  ctx.drawImage(video, 0, 0, cw, ch);
+
+  // Center crosshair reticle
+  const cx = cw / 2;
+  const cy = ch / 2;
+  ctx.strokeStyle = outcome === 'HEADSHOT' ? '#34d399' : '#00e5ff';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Drag trajectory arrow vector (scaled for visibility)
+  const arrowX = cx + Math.max(-55, Math.min(55, dx * 6));
+  const arrowY = cy - Math.max(-55, Math.min(55, dy * 6));
+  ctx.strokeStyle = '#ff2a4b';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(arrowX, arrowY);
+  ctx.stroke();
+
+  ctx.fillStyle = '#ff2a4b';
+  ctx.beginPath();
+  ctx.arc(arrowX, arrowY, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Timestamp & outcome pill
+  ctx.fillStyle = 'rgba(7, 8, 11, 0.82)';
+  ctx.fillRect(8, 8, 195, 22);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 11px monospace';
+  ctx.fillText(`${shotTimeSec.toFixed(2)}s • ${outcome}`, 14, 23);
+
+  return canvas.toDataURL('image/jpeg', 0.72);
+}
+
+export function diagnoseGameplayProblems(
+  samples: AimTrajectorySample[],
+  shots: ShotEvent[]
+): GameplayIssueDiagnosis[] {
+  const diagnoses: GameplayIssueDiagnosis[] = [];
+  if (shots.length === 0 && samples.length === 0) return diagnoses;
+
+  const overshoots = shots.filter((s) => s.outcome === 'OVERSHOOT').length;
+  const undershoots = shots.filter((s) => s.outcome === 'UNDERSHOOT').length;
+  const bodyShots = shots.filter((s) => s.outcome === 'BODY_SHOT').length;
+  const avgStability =
+    samples.length > 0
+      ? Math.round(samples.reduce((a, s) => a + s.estStability, 0) / samples.length)
+      : 100;
+
+  if (overshoots >= 2 || (shots.length > 0 && overshoots / shots.length >= 0.25)) {
+    diagnoses.push({
+      id: 'diag_overshoot',
+      issue: 'Dragging too far above the target (Overshooting)',
+      severity: 'HIGH',
+      evidence: `${overshoots} of ${shots.length} shot events showed continued upward camera drift after fire.`,
+      recommendationHint: 'Test slightly lower Red Dot / General sensitivity (-4 to -8) or shorten vertical drag.'
+    });
+  }
+
+  if (undershoots >= 2 || (shots.length > 0 && undershoots / shots.length >= 0.25)) {
+    diagnoses.push({
+      id: 'diag_undershoot',
+      issue: 'Stopping before reaching head level (Undershooting)',
+      severity: 'HIGH',
+      evidence: `${undershoots} of ${shots.length} shot events showed insufficient upward drag velocity.`,
+      recommendationHint: 'Increase drag speed or test +5 to +10 Red Dot / General sensitivity in Phase 4–5.'
+    });
+  }
+
+  if (bodyShots >= 2 && bodyShots > shots.filter((s) => s.outcome === 'HEADSHOT').length) {
+    diagnoses.push({
+      id: 'diag_body_lock',
+      issue: 'Hitting upper body instead of head',
+      severity: 'MEDIUM',
+      evidence: `${bodyShots} body-level hits vs ${shots.filter((s) => s.outcome === 'HEADSHOT').length} headshots.`,
+      recommendationHint: 'Review crosshair starting height (aim chest/neck before dragging) and avoid early firing.'
+    });
+  }
+
+  if (avgStability < 58) {
+    diagnoses.push({
+      id: 'diag_instability',
+      issue: 'Unstable crosshair / excessive horizontal correction',
+      severity: 'MEDIUM',
+      evidence: `Estimated frame-to-frame aim stability score averaged ${avgStability}/100.`,
+      recommendationHint: 'Practice straight vertical/diagonal calibration swipes and verify thumb grip.'
+    });
+  }
+
+  if (diagnoses.length === 0) {
+    diagnoses.push({
+      id: 'diag_clean',
+      issue: 'No severe recurring drag error flagged yet',
+      severity: 'LOW',
+      evidence: `Analyzed ${samples.length} frames and ${shots.length} shot markers. Tag shots manually to sharpen diagnosis.`,
+      recommendationHint: 'Compare two clips side-by-side after any sensitivity tweak.'
+    });
+  }
+
+  return diagnoses;
+}
+
+export function recomputeReportMetrics(
+  report: GameplayAnalysisReport
+): GameplayAnalysisReport {
+  const { shots, samples } = report;
+  const totalShots = shots.length;
+  const headshotCount = shots.filter((s) => s.outcome === 'HEADSHOT').length;
+  const bodyShotCount = shots.filter((s) => s.outcome === 'BODY_SHOT').length;
+  const overshootCount = shots.filter((s) => s.outcome === 'OVERSHOOT').length;
+  const undershootCount = shots.filter((s) => s.outcome === 'UNDERSHOOT').length;
+  const movingCount = shots.filter((s) => s.movingWhileShooting).length;
+
+  const avgEstDragSpeed =
+    samples.length > 0
+      ? Math.round(samples.reduce((a, s) => a + s.estDragSpeed, 0) / samples.length)
+      : 0;
+  const avgEstDragDistance =
+    shots.length > 0
+      ? Math.round(shots.reduce((a, s) => a + s.estPreFireDragPx, 0) / shots.length)
+      : 0;
+  const aimStabilityScore =
+    samples.length > 0
+      ? Math.round(samples.reduce((a, s) => a + s.estStability, 0) / samples.length)
+      : 0;
+
+  return {
+    ...report,
+    metrics: {
+      totalShots,
+      headshotCount,
+      bodyShotCount,
+      overshootCount,
+      undershootCount,
+      headshotRatePct: totalShots > 0 ? Math.round((headshotCount / totalShots) * 100) : null,
+      bodyShotRatePct: totalShots > 0 ? Math.round((bodyShotCount / totalShots) * 100) : null,
+      avgEstDragSpeed,
+      avgEstDragDistance,
+      aimStabilityScore,
+      movingShotPct: totalShots > 0 ? Math.round((movingCount / totalShots) * 100) : 0
+    },
+    diagnoses: diagnoseGameplayProblems(samples, shots),
+    updatedAt: new Date().toISOString()
+  };
+}
+
+export function mergeGameplayIntoFingerprint(
+  prev: MovementFingerprint,
+  report: GameplayAnalysisReport
+): MovementFingerprint {
+  const highDiag = report.diagnoses.find((d) => d.severity === 'HIGH') ?? report.diagnoses[0];
+  return {
+    ...prev,
+    status: 'ACTIVE',
+    sampleCount: prev.sampleCount + report.shots.length,
+    aimStabilityScore:
+      prev.aimStabilityScore !== null
+        ? Math.round((prev.aimStabilityScore + report.metrics.aimStabilityScore) / 2)
+        : report.metrics.aimStabilityScore,
+    dominantAimIssue: highDiag ? highDiag.issue : prev.dominantAimIssue,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+export function compareGameplayReports(a: GameplayAnalysisReport, b: GameplayAnalysisReport) {
+  return {
+    headshotDeltaPct:
+      a.metrics.headshotRatePct !== null && b.metrics.headshotRatePct !== null
+        ? b.metrics.headshotRatePct - a.metrics.headshotRatePct
+        : null,
+    bodyShotDeltaPct:
+      a.metrics.bodyShotRatePct !== null && b.metrics.bodyShotRatePct !== null
+        ? b.metrics.bodyShotRatePct - a.metrics.bodyShotRatePct
+        : null,
+    overshootDelta: b.metrics.overshootCount - a.metrics.overshootCount,
+    undershootDelta: b.metrics.undershootCount - a.metrics.undershootCount,
+    stabilityDelta: b.metrics.aimStabilityScore - a.metrics.aimStabilityScore
+  };
+}
+
+export async function analyzeGameplayVideoLocally(params: {
+  file: File;
+  playerId: string;
+  weaponName: string;
+  gameMode: string;
+  sensitivitySnapshot: SensitivityValues;
+  sensitivityProfileId: string | null;
+  notes: string;
+  sampleFps: number;
+  maxSecondsToAnalyze: number;
+  signal: AbortSignal;
+  onProgress: (pct: number, statusText: string) => void;
+}): Promise<GameplayAnalysisReport> {
+  const {
+    file,
+    playerId,
+    weaponName,
+    gameMode,
+    sensitivitySnapshot,
+    sensitivityProfileId,
+    notes,
+    sampleFps,
+    maxSecondsToAnalyze,
+    signal,
+    onProgress
+  } = params;
+
+  const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.src = objectUrl;
+
+  try {
+    onProgress(5, 'Reading local video metadata...');
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out reading video metadata.')), 8000);
+      video.onloadedmetadata = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error('Unsupported video codec or corrupted file in this browser.'));
+      };
+    });
+
+    const durationSec = Number((video.duration || 0).toFixed(2));
+    const endSec = Math.min(durationSec, maxSecondsToAnalyze);
+    const stepSec = 1 / Math.max(2, Math.min(12, sampleFps));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = FRAME_W;
+    canvas.height = FRAME_H;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('Canvas 2D unavailable.');
+
+    const samples: AimTrajectorySample[] = [];
+    const candidateShots: ShotEvent[] = [];
+
+    let prevGray: Float32Array | null = null;
+    let prevRgba: Uint8ClampedArray | null = null;
+    let prevDragMag = 0;
+
+    const totalSteps = Math.max(1, Math.floor(endSec / stepSec));
+    let stepIdx = 0;
+
+    for (let t = 0; t <= endSec; t += stepSec) {
+      if (signal.aborted) {
+        throw new Error('Analysis cancelled by user.');
+      }
+
+      video.currentTime = Math.min(durationSec, t);
+      await new Promise<void>((resolve) => {
+        const timeout = setTimeout(() => resolve(), 900);
+        video.onseeked = () => {
+          clearTimeout(timeout);
+          resolve();
+        };
+      });
+
+      ctx.drawImage(video, 0, 0, FRAME_W, FRAME_H);
+      const imgData = ctx.getImageData(0, 0, FRAME_W, FRAME_H);
+      const currRgba = new Uint8ClampedArray(imgData.data);
+      const currGray = extractGrayscale(currRgba, FRAME_W, FRAME_H);
+
+      if (prevGray && prevRgba) {
+        const { dx, dy } = estimateCameraDrag(prevGray, currGray, FRAME_W, FRAME_H);
+        const cues = inspectFrameCues(prevRgba, currRgba, FRAME_W, FRAME_H);
+        const dragMag = Math.hypot(dx, dy);
+        const speed = Math.round(dragMag * sampleFps * 12);
+        const jitterDelta = Math.abs(dragMag - prevDragMag);
+        const stability = Math.max(15, Math.min(100, Math.round(96 - jitterDelta * 9)));
+        prevDragMag = dragMag;
+
+        samples.push({
+          timestampSec: Number(t.toFixed(2)),
+          estDragDx: dx,
+          estDragDy: dy,
+          estDragSpeed: speed,
+          estStability: stability,
+          flashScore: cues.flashScore,
+          redHitScore: cues.redHitScore,
+          bodyHitScore: cues.bodyHitScore,
+          movementActivity: cues.movementActivity
+        });
+
+        // Detect candidate firing / impact moment (spaced by >= 0.7s)
+        const lastShotTime =
+          candidateShots.length > 0 ? candidateShots[candidateShots.length - 1].timestampSec : -99;
+        const hitSignal = cues.redHitScore > 0.35 || cues.bodyHitScore > 0.45;
+        const fireSignal = cues.flashScore > 12 && dragMag >= 1;
+
+        if ((hitSignal || fireSignal) && t - lastShotTime >= 0.7) {
+          let outcome: ShotOutcome = 'UNCLASSIFIED';
+          if (cues.redHitScore > 0.45) outcome = 'HEADSHOT';
+          else if (cues.bodyHitScore > 0.55) outcome = 'BODY_SHOT';
+          else if (dy >= 4) outcome = 'OVERSHOOT';
+          else if (dy <= 1 && dragMag > 0.5) outcome = 'UNDERSHOOT';
+
+          const absDx = Math.abs(dx);
+          const absDy = Math.abs(dy);
+          const dir =
+            dragMag < 1
+              ? 'MINIMAL'
+              : absDy > absDx * 1.8
+                ? 'VERTICAL'
+                : absDx > absDy * 1.8
+                  ? 'HORIZONTAL'
+                  : 'DIAGONAL';
+
+          const annotated =
+            candidateShots.length < 8
+              ? renderAnnotatedKeyframe(video, t, dx, dy, outcome)
+              : null;
+
+          candidateShots.push({
+            id: `shot_${Date.now()}_${candidateShots.length}`,
+            timestampSec: Number(t.toFixed(2)),
+            outcome,
+            source: 'CV_ESTIMATED',
+            estDragDirection: dir,
+            estPreFireDragPx: Math.round(dragMag * 12),
+            estPostFireOvershootPx: outcome === 'OVERSHOOT' ? Math.round(dy * 10) : 0,
+            estPreFireDurationMs: Math.round(stepSec * 1000),
+            movingWhileShooting: cues.movementActivity > 7,
+            confidence: hitSignal ? 0.62 : 0.44,
+            note: hitSignal
+              ? `CV detected ${cues.redHitScore > 0.45 ? 'red' : 'body-level'} hit cluster`
+              : 'CV detected muzzle/recoil luminance spike — verify manually',
+            annotatedFrameDataUrl: annotated
+          });
+        }
+      }
+
+      prevGray = currGray;
+      prevRgba = currRgba;
+      stepIdx += 1;
+      onProgress(
+        Math.min(98, Math.round((stepIdx / totalSteps) * 90) + 8),
+        `Analyzing frame at ${t.toFixed(1)}s / ${endSec.toFixed(1)}s...`
+      );
+
+      // Yield to browser UI thread so Nothing Phone 2 Chrome stays responsive
+      await new Promise((r) => setTimeout(r, 0));
+    }
+
+    const now = new Date().toISOString();
+    const baseReport: GameplayAnalysisReport = {
+      id: `rep_${Date.now()}`,
+      playerId,
+      fileName: file.name,
+      fileSizeMb: Number((file.size / (1024 * 1024)).toFixed(2)),
+      videoWidth: video.videoWidth || 0,
+      videoHeight: video.videoHeight || 0,
+      durationSec,
+      analyzedWindowSec: { start: 0, end: Number(endSec.toFixed(2)) },
+      sampleFps,
+      weaponName,
+      gameMode,
+      sensitivitySnapshot: { ...sensitivitySnapshot },
+      sensitivityProfileId,
+      notes,
+      cvBackendLabel: 'Local TypedArray Block-Matching Flow + Hit-Color CV (Non-blocking)',
+      samples,
+      shots: candidateShots,
+      metrics: {
+        totalShots: 0,
+        headshotCount: 0,
+        bodyShotCount: 0,
+        overshootCount: 0,
+        undershootCount: 0,
+        headshotRatePct: null,
+        bodyShotRatePct: null,
+        avgEstDragSpeed: 0,
+        avgEstDragDistance: 0,
+        aimStabilityScore: 0,
+        movingShotPct: 0
+      },
+      diagnoses: [],
+      createdAt: now,
+      updatedAt: now
+    };
+
+    onProgress(100, 'Analysis complete.');
+    return recomputeReportMetrics(baseReport);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
