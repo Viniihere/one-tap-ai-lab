@@ -17,10 +17,15 @@ import {
 } from '../engines/deviceIntelligence/touchCalibration';
 import { detectHudOverlaps } from '../engines/hud/hudAnalyzer';
 import { buildHistoryEntry, sanitizeSensitivityValues } from '../engines/sensitivityOptimizer/sensitivityService';
+import {
+  mergeGameplayIntoFingerprint,
+  recomputeReportMetrics
+} from '../engines/videoAnalysis/videoAnalyzer';
 import type {
   BrowserProbeSnapshot,
   DeviceProfile,
   FingerAssignment,
+  GameplayAnalysisReport,
   HudLayout,
   LabExportBundle,
   PlaystyleClaw,
@@ -40,6 +45,7 @@ interface LabContextValue {
   sensitivityHistory: SensitivityHistoryEntry[];
   touchCalibrations: TouchCalibrationSession[];
   hudLayouts: HudLayout[];
+  gameplayReports: GameplayAnalysisReport[];
   activePlayer: PlayerProfile | null;
   activeDevice: DeviceProfile | null;
   activeSensitivityProfile: SensitivityProfile | null;
@@ -60,6 +66,9 @@ interface LabContextValue {
   setActiveHudLayout: (layoutId: string) => Promise<void>;
   deleteHudLayout: (layoutId: string) => Promise<void>;
   updateFingerMapping: (mapping: FingerAssignment[], playstyle?: PlaystyleClaw) => Promise<void>;
+  saveGameplayReport: (report: GameplayAnalysisReport) => Promise<GameplayAnalysisReport>;
+  updateGameplayReport: (report: GameplayAnalysisReport) => Promise<GameplayAnalysisReport>;
+  deleteGameplayReport: (reportId: string) => Promise<void>;
   setActiveSensitivityProfile: (profileId: string) => Promise<void>;
   saveSensitivityChanges: (
     profile: SensitivityProfile,
@@ -85,17 +94,19 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [sensitivityHistory, setSensitivityHistory] = useState<SensitivityHistoryEntry[]>([]);
   const [touchCalibrations, setTouchCalibrations] = useState<TouchCalibrationSession[]>([]);
   const [hudLayouts, setHudLayouts] = useState<HudLayout[]>([]);
+  const [gameplayReports, setGameplayReports] = useState<GameplayAnalysisReport[]>([]);
   const [activePlayerId, setActivePlayerId] = useState<string>('');
 
   const hydrate = useCallback(async () => {
     try {
-      let [p, d, sp, sh, tc, hl] = await Promise.all([
+      let [p, d, sp, sh, tc, hl, gr] = await Promise.all([
         dbGetAll<PlayerProfile>('players'),
         dbGetAll<DeviceProfile>('devices'),
         dbGetAll<SensitivityProfile>('sensitivityProfiles'),
         dbGetAll<SensitivityHistoryEntry>('sensitivityHistory'),
         dbGetAll<TouchCalibrationSession>('touchCalibrations'),
-        dbGetAll<HudLayout>('hudLayouts')
+        dbGetAll<HudLayout>('hudLayouts'),
+        dbGetAll<GameplayAnalysisReport>('gameplayReports')
       ]);
 
       if (p.length === 0) {
@@ -133,6 +144,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       setHudLayouts(
         [...hl].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+      );
+      setGameplayReports(
+        [...gr].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       );
       setActivePlayerId(chosenPlayerId);
       setReady(true);
@@ -434,6 +448,39 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [activePlayer]
   );
 
+  const saveGameplayReport = useCallback(
+    async (report: GameplayAnalysisReport) => {
+      const normalized = recomputeReportMetrics(report);
+      await dbPut('gameplayReports', normalized);
+      setGameplayReports((prev) => [normalized, ...prev.filter((r) => r.id !== normalized.id)]);
+
+      if (activePlayer && activePlayer.id === normalized.playerId) {
+        const nextFp = mergeGameplayIntoFingerprint(activePlayer.movementFingerprint, normalized);
+        const updatedPlayer: PlayerProfile = {
+          ...activePlayer,
+          movementFingerprint: nextFp,
+          updatedAt: new Date().toISOString()
+        };
+        await dbPut('players', updatedPlayer);
+        setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      }
+      return normalized;
+    },
+    [activePlayer]
+  );
+
+  const updateGameplayReport = useCallback(
+    async (report: GameplayAnalysisReport) => {
+      return saveGameplayReport(report);
+    },
+    [saveGameplayReport]
+  );
+
+  const deleteGameplayReport = useCallback(async (reportId: string) => {
+    await dbDelete('gameplayReports', reportId);
+    setGameplayReports((prev) => prev.filter((r) => r.id !== reportId));
+  }, []);
+
   const setActiveSensitivityProfile = useCallback(
     async (profileId: string) => {
       if (!activePlayer) return;
@@ -590,6 +637,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sensitivityHistory,
         touchCalibrations,
         hudLayouts,
+        gameplayReports,
         activePlayer,
         activeDevice,
         activeSensitivityProfile,
@@ -603,6 +651,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setActiveHudLayout,
         deleteHudLayout,
         updateFingerMapping,
+        saveGameplayReport,
+        updateGameplayReport,
+        deleteGameplayReport,
         setActiveSensitivityProfile,
         saveSensitivityChanges,
         cloneSensitivityProfile,
