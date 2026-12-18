@@ -11,15 +11,24 @@ import {
 } from '../database/indexedDb';
 import { buildInitialSeed } from '../database/seedData';
 import { calculateDeviceConfidence, createGenericDevice } from '../engines/deviceIntelligence/presets';
+import {
+  mergeCalibrationIntoFingerprint,
+  summarizeCalibrationTrials
+} from '../engines/deviceIntelligence/touchCalibration';
+import { detectHudOverlaps } from '../engines/hud/hudAnalyzer';
 import { buildHistoryEntry, sanitizeSensitivityValues } from '../engines/sensitivityOptimizer/sensitivityService';
 import type {
   BrowserProbeSnapshot,
   DeviceProfile,
+  FingerAssignment,
+  HudLayout,
   LabExportBundle,
   PlaystyleClaw,
   PlayerProfile,
   SensitivityHistoryEntry,
-  SensitivityProfile
+  SensitivityProfile,
+  TouchCalibrationSession,
+  TouchCalibrationTrial
 } from '../types';
 
 interface LabContextValue {
@@ -29,9 +38,12 @@ interface LabContextValue {
   devices: DeviceProfile[];
   sensitivityProfiles: SensitivityProfile[];
   sensitivityHistory: SensitivityHistoryEntry[];
+  touchCalibrations: TouchCalibrationSession[];
+  hudLayouts: HudLayout[];
   activePlayer: PlayerProfile | null;
   activeDevice: DeviceProfile | null;
   activeSensitivityProfile: SensitivityProfile | null;
+  activeHudLayout: HudLayout | null;
   switchPlayer: (playerId: string) => void;
   createPlayerProfile: (input: {
     callsign: string;
@@ -43,6 +55,11 @@ interface LabContextValue {
   }) => Promise<void>;
   updateDeviceProfile: (device: DeviceProfile) => Promise<void>;
   attachBrowserProbe: (deviceId: string, snapshot: BrowserProbeSnapshot) => Promise<void>;
+  saveTouchCalibrationSession: (trials: TouchCalibrationTrial[]) => Promise<TouchCalibrationSession | null>;
+  saveHudLayout: (layout: HudLayout) => Promise<void>;
+  setActiveHudLayout: (layoutId: string) => Promise<void>;
+  deleteHudLayout: (layoutId: string) => Promise<void>;
+  updateFingerMapping: (mapping: FingerAssignment[], playstyle?: PlaystyleClaw) => Promise<void>;
   setActiveSensitivityProfile: (profileId: string) => Promise<void>;
   saveSensitivityChanges: (
     profile: SensitivityProfile,
@@ -66,15 +83,19 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [devices, setDevices] = useState<DeviceProfile[]>([]);
   const [sensitivityProfiles, setSensitivityProfiles] = useState<SensitivityProfile[]>([]);
   const [sensitivityHistory, setSensitivityHistory] = useState<SensitivityHistoryEntry[]>([]);
+  const [touchCalibrations, setTouchCalibrations] = useState<TouchCalibrationSession[]>([]);
+  const [hudLayouts, setHudLayouts] = useState<HudLayout[]>([]);
   const [activePlayerId, setActivePlayerId] = useState<string>('');
 
   const hydrate = useCallback(async () => {
     try {
-      let [p, d, sp, sh] = await Promise.all([
+      let [p, d, sp, sh, tc, hl] = await Promise.all([
         dbGetAll<PlayerProfile>('players'),
         dbGetAll<DeviceProfile>('devices'),
         dbGetAll<SensitivityProfile>('sensitivityProfiles'),
-        dbGetAll<SensitivityHistoryEntry>('sensitivityHistory')
+        dbGetAll<SensitivityHistoryEntry>('sensitivityHistory'),
+        dbGetAll<TouchCalibrationSession>('touchCalibrations'),
+        dbGetAll<HudLayout>('hudLayouts')
       ]);
 
       if (p.length === 0) {
@@ -107,6 +128,12 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSensitivityHistory(
         [...sh].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       );
+      setTouchCalibrations(
+        [...tc].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      );
+      setHudLayouts(
+        [...hl].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+      );
       setActivePlayerId(chosenPlayerId);
       setReady(true);
     } catch (err) {
@@ -125,6 +152,11 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     : null;
   const activeSensitivityProfile = activePlayer
     ? sensitivityProfiles.find((s) => s.id === activePlayer.activeSensitivityProfileId) ?? null
+    : null;
+  const activeHudLayout = activePlayer
+    ? hudLayouts.find((h) => h.id === activePlayer.activeHudLayoutId) ??
+      hudLayouts.find((h) => h.playerId === activePlayer.id) ??
+      null
     : null;
 
   const switchPlayer = useCallback((playerId: string) => {
@@ -204,6 +236,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         playstyle: input.playstyle,
         deviceId,
         activeSensitivityProfileId: sensiId,
+        activeHudLayoutId: null,
         preferredNetworkMs: { min: 50, max: 75 },
         goals: ['Consistent one-tap headshots', 'Reduced overshooting'],
         fingerMapping: [
@@ -216,6 +249,12 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           sampleCount: 0,
           avgDragSpeedPxPerSec: null,
           typicalDragDistancePx: null,
+          shortSwipeAvgPx: null,
+          longSwipeAvgPx: null,
+          verticalSwipeSpeedPxPerSec: null,
+          horizontalSwipeSpeedPxPerSec: null,
+          diagonalSwipeSpeedPxPerSec: null,
+          calibrationConsistencyPct: null,
           aimStabilityScore: null,
           dominantAimIssue: null,
           preferredEngagementRange: 'Mixed',
@@ -280,6 +319,119 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setDevices((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
     },
     [devices]
+  );
+
+  const saveTouchCalibrationSession = useCallback(
+    async (trials: TouchCalibrationTrial[]) => {
+      if (!activePlayer || !activeDevice || trials.length === 0) return null;
+      const summary = summarizeCalibrationTrials(trials);
+      const session: TouchCalibrationSession = {
+        id: `tcal_${Date.now()}`,
+        playerId: activePlayer.id,
+        deviceId: activeDevice.id,
+        trials,
+        summary,
+        createdAt: new Date().toISOString()
+      };
+
+      const allPlayerTrials = [
+        ...touchCalibrations.filter((c) => c.playerId === activePlayer.id).flatMap((c) => c.trials),
+        ...trials
+      ].slice(-60);
+      const combinedSummary = summarizeCalibrationTrials(allPlayerTrials);
+      const nextFingerprint = mergeCalibrationIntoFingerprint(
+        activePlayer.movementFingerprint,
+        allPlayerTrials,
+        combinedSummary
+      );
+
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        movementFingerprint: nextFingerprint,
+        updatedAt: new Date().toISOString()
+      };
+
+      await dbPut('touchCalibrations', session);
+      await dbPut('players', updatedPlayer);
+      setTouchCalibrations((prev) => [session, ...prev]);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      return session;
+    },
+    [activePlayer, activeDevice, touchCalibrations]
+  );
+
+  const saveHudLayout = useCallback(
+    async (layout: HudLayout) => {
+      const cleaned: HudLayout = {
+        ...layout,
+        overlaps: detectHudOverlaps(layout.buttons),
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('hudLayouts', cleaned);
+      setHudLayouts((prev) => {
+        const exists = prev.some((h) => h.id === cleaned.id);
+        return exists ? prev.map((h) => (h.id === cleaned.id ? cleaned : h)) : [cleaned, ...prev];
+      });
+
+      if (activePlayer && (!activePlayer.activeHudLayoutId || activePlayer.activeHudLayoutId === cleaned.id)) {
+        const updatedPlayer: PlayerProfile = {
+          ...activePlayer,
+          activeHudLayoutId: cleaned.id,
+          updatedAt: new Date().toISOString()
+        };
+        await dbPut('players', updatedPlayer);
+        setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      }
+    },
+    [activePlayer]
+  );
+
+  const setActiveHudLayout = useCallback(
+    async (layoutId: string) => {
+      if (!activePlayer) return;
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        activeHudLayoutId: layoutId,
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('players', updatedPlayer);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+    },
+    [activePlayer]
+  );
+
+  const deleteHudLayout = useCallback(
+    async (layoutId: string) => {
+      await dbDelete('hudLayouts', layoutId);
+      const remaining = hudLayouts.filter((h) => h.id !== layoutId);
+      setHudLayouts(remaining);
+      if (activePlayer && activePlayer.activeHudLayoutId === layoutId) {
+        const fallback = remaining.find((h) => h.playerId === activePlayer.id)?.id ?? null;
+        const updatedPlayer: PlayerProfile = {
+          ...activePlayer,
+          activeHudLayoutId: fallback,
+          updatedAt: new Date().toISOString()
+        };
+        await dbPut('players', updatedPlayer);
+        setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      }
+    },
+    [hudLayouts, activePlayer]
+  );
+
+  const updateFingerMapping = useCallback(
+    async (mapping: FingerAssignment[], playstyle?: PlaystyleClaw) => {
+      if (!activePlayer) return;
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        fingerMapping: mapping,
+        playstyle: playstyle ?? activePlayer.playstyle,
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('players', updatedPlayer);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+    },
+    [activePlayer]
   );
 
   const setActiveSensitivityProfile = useCallback(
@@ -436,13 +588,21 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         devices,
         sensitivityProfiles,
         sensitivityHistory,
+        touchCalibrations,
+        hudLayouts,
         activePlayer,
         activeDevice,
         activeSensitivityProfile,
+        activeHudLayout,
         switchPlayer,
         createPlayerProfile,
         updateDeviceProfile,
         attachBrowserProbe,
+        saveTouchCalibrationSession,
+        saveHudLayout,
+        setActiveHudLayout,
+        deleteHudLayout,
+        updateFingerMapping,
         setActiveSensitivityProfile,
         saveSensitivityChanges,
         cloneSensitivityProfile,
