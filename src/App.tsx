@@ -4,6 +4,8 @@ import { LabProvider, useLabStore } from './hooks/useLabStore';
 import { DashboardPage } from './pages/DashboardPage';
 import { DeviceIntelligencePage } from './pages/DeviceIntelligencePage';
 import { EngineRoadmapPage } from './pages/EngineRoadmapPage';
+import { HudStudioPage } from './pages/HudStudioPage';
+import { PlayerIntelligencePage } from './pages/PlayerIntelligencePage';
 import { SensitivityManagerPage } from './pages/SensitivityManagerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import type { NavigationTab } from './types';
@@ -31,10 +33,10 @@ const LabRouter: React.FC = () => {
     switch (activeTab) {
       case 'dashboard': return <DashboardPage onNavigate={setActiveTab} />;
       case 'device': return <DeviceIntelligencePage />;
+      case 'player': return <PlayerIntelligencePage />;
+      case 'hud': return <HudStudioPage />;
       case 'optimizer': return <SensitivityManagerPage />;
       case 'settings': return <SettingsPage />;
-      case 'player':
-      case 'hud':
       case 'analyzer':
       case 'simulator':
       case 'weapons':

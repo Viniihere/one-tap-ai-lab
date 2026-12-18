@@ -16,9 +16,9 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', phase: 'P1', icon: <LayoutDashboard className="h-4 w-4" /> },
   { id: 'device', label: 'Device Intelligence', phase: 'P1', icon: <Smartphone className="h-4 w-4" /> },
-  { id: 'optimizer', label: 'Sensitivity Optimizer', phase: 'P1', icon: <Sliders className="h-4 w-4" /> },
   { id: 'player', label: 'Player Intelligence', phase: 'P2', icon: <UserCheck className="h-4 w-4" /> },
   { id: 'hud', label: 'HUD Studio', phase: 'P2', icon: <Gamepad2 className="h-4 w-4" /> },
+  { id: 'optimizer', label: 'Sensitivity Optimizer', phase: 'P1', icon: <Sliders className="h-4 w-4" /> },
   { id: 'analyzer', label: 'Gameplay Analyzer', phase: 'P3', icon: <Video className="h-4 w-4" /> },
   { id: 'simulator', label: 'One-Tap Simulator', phase: 'P4', icon: <Crosshair className="h-4 w-4" /> },
   { id: 'weapons', label: 'Weapon Intelligence', phase: 'P6', icon: <Activity className="h-4 w-4" /> },
@@ -94,6 +94,7 @@ export const AppShell: React.FC<{
           <nav className="sticky top-20 space-y-1 rounded-xl border border-lab-border bg-lab-surface p-3">
             {NAV_ITEMS.map((item) => {
               const active = activeTab === item.id;
+              const isLive = item.phase === 'P1' || item.phase === 'P2';
               return (
                 <button
                   key={item.id}
@@ -109,8 +110,8 @@ export const AppShell: React.FC<{
                     <span className={active ? 'text-lab-red' : 'text-zinc-500'}>{item.icon}</span>
                     <span className="font-medium">{item.label}</span>
                   </span>
-                  <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${item.phase === 'P1' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-zinc-800 text-zinc-400'}`}>
-                    {item.phase === 'P1' ? 'LIVE' : item.phase}
+                  <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${isLive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-zinc-800 text-zinc-400'}`}>
+                    {isLive ? 'LIVE' : item.phase}
                   </span>
                 </button>
               );
@@ -130,6 +131,7 @@ export const AppShell: React.FC<{
               <div className="space-y-1">
                 {NAV_ITEMS.map((item) => {
                   const active = activeTab === item.id;
+                  const isLive = item.phase === 'P1' || item.phase === 'P2';
                   return (
                     <button
                       key={item.id}
@@ -138,7 +140,7 @@ export const AppShell: React.FC<{
                       className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm ${active ? 'bg-lab-red/20 text-white' : 'text-zinc-400'}`}
                     >
                       <span className="flex items-center gap-2.5">{item.icon}<span>{item.label}</span></span>
-                      <span className="font-mono text-[10px] text-zinc-400">{item.phase === 'P1' ? 'LIVE' : item.phase}</span>
+                      <span className={`font-mono text-[10px] ${isLive ? 'text-emerald-400' : 'text-zinc-400'}`}>{isLive ? 'LIVE' : item.phase}</span>
                     </button>
                   );
                 })}
