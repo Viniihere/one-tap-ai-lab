@@ -1,0 +1,969 @@
+<<<FILE:src/types/index.ts>>>
+export type DataProvenance =
+  | 'BROWSER_MEASURED'
+  | 'VERIFIED_SPEC'
+  | 'USER_ENTERED'
+  | 'ESTIMATED'
+  | 'UNKNOWN';
+
+export type NavigationTab =
+  | 'dashboard'
+  | 'device'
+  | 'player'
+  | 'hud'
+  | 'analyzer'
+  | 'simulator'
+  | 'optimizer'
+  | 'weapons'
+  | 'knowledge'
+  | 'settings';
+
+export type PlaystyleClaw = '2-finger' | '3-finger' | '4-finger-claw' | '5-finger-claw';
+
+export type FingerId =
+  | 'LEFT_THUMB'
+  | 'LEFT_INDEX'
+  | 'LEFT_MIDDLE'
+  | 'RIGHT_THUMB'
+  | 'RIGHT_INDEX';
+
+export interface SensitivityValues {
+  general: number;
+  redDot: number;
+  scope2x: number;
+  scope4x: number;
+  sniperScope: number;
+  freeLook: number;
+}
+
+export interface AdditionalGameSettings {
+  aimPrecision: 'Default' | 'Precise on Scope' | 'Full Control';
+  leftFireButton: 'Always' | 'Scope Only';
+  holdFireToScope: boolean;
+  quickWeaponSwitch: boolean;
+  quickReload: boolean;
+  glooWallSmartThrow: boolean;
+  fireButtonSizePercent: number;
+  graphicsQuality: 'Smooth' | 'Standard' | 'Ultra' | 'Max';
+  fpsSetting: 'Normal' | 'High';
+  highResEnabled: boolean;
+  shadowEnabled: boolean;
+}
+
+export interface SensitivityProfile {
+  id: string;
+  playerId: string;
+  name: string;
+  tag: 'CURRENT' | 'BALANCED_ONE_TAP' | 'FAST_ONE_TAP' | 'PRECISION_ONE_TAP' | 'CUSTOM';
+  gameVersion: string;
+  scaleMax: 200 | 100;
+  values: SensitivityValues;
+  additionalSettings: AdditionalGameSettings;
+  dpiSmallestWidth: number | null;
+  dpiNotes: string;
+  verifiedByGameplay: boolean;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SensitivityHistoryEntry {
+  id: string;
+  playerId: string;
+  profileId: string;
+  profileName: string;
+  previousValues: SensitivityValues | null;
+  newValues: SensitivityValues;
+  previousFireButtonSize: number | null;
+  newFireButtonSize: number;
+  reason: string;
+  evidenceSummary: string;
+  changeType: 'CREATED' | 'MANUAL_EDIT' | 'ROLLBACK' | 'OPTIMIZER_CANDIDATE';
+  createdAt: string;
+}
+
+export interface DeviceHardwareField<T> {
+  value: T;
+  provenance: DataProvenance;
+}
+
+export interface BrowserProbeSnapshot {
+  capturedAt: string;
+  viewportWidthCss: number;
+  viewportHeightCss: number;
+  screenWidthCss: number;
+  screenHeightCss: number;
+  devicePixelRatio: number;
+  estimatedRefreshRateHz: number | null;
+  frameJitterMs: number | null;
+  hardwareConcurrency: number | null;
+  deviceMemoryGb: number | null;
+  maxTouchPoints: number;
+  userAgentSummary: string;
+}
+
+export interface DeviceProfile {
+  id: string;
+  label: string;
+  brand: string;
+  model: string;
+  ramGb: DeviceHardwareField<number>;
+  storageGb: DeviceHardwareField<number>;
+  chipset: DeviceHardwareField<string>;
+  displaySizeInches: DeviceHardwareField<number | null>;
+  resolutionWidthPx: DeviceHardwareField<number | null>;
+  resolutionHeightPx: DeviceHardwareField<number | null>;
+  refreshRateHz: DeviceHardwareField<number | null>;
+  touchSamplingHz: DeviceHardwareField<number | null>;
+  androidVersion: DeviceHardwareField<string>;
+  osSkin: DeviceHardwareField<string>;
+  smallestWidthDpi: DeviceHardwareField<number | null>;
+  thermalProfile: DeviceHardwareField<string>;
+  browserSnapshot: BrowserProbeSnapshot | null;
+  confidenceScore: number;
+  updatedAt: string;
+}
+
+export type TouchExerciseType =
+  | 'SHORT_VERTICAL'
+  | 'LONG_VERTICAL'
+  | 'HORIZONTAL'
+  | 'DIAGONAL_ONE_TAP';
+
+export interface TouchCalibrationTrial {
+  id: string;
+  exerciseType: TouchExerciseType;
+  finger: FingerId;
+  distancePx: number;
+  durationMs: number;
+  speedPxPerSec: number;
+  angleDeg: number;
+  straightnessRatio: number;
+  createdAt: string;
+}
+
+export interface TouchCalibrationSummary {
+  totalTrials: number;
+  avgShortDistancePx: number | null;
+  avgLongDistancePx: number | null;
+  avgVerticalSpeedPxPerSec: number | null;
+  avgHorizontalSpeedPxPerSec: number | null;
+  avgDiagonalSpeedPxPerSec: number | null;
+  thumbConsistencyPct: number | null;
+  indexConsistencyPct: number | null;
+  overallConsistencyPct: number | null;
+}
+
+export interface TouchCalibrationSession {
+  id: string;
+  playerId: string;
+  deviceId: string;
+  trials: TouchCalibrationTrial[];
+  summary: TouchCalibrationSummary;
+  createdAt: string;
+}
+
+export type HudControlType =
+  | 'FIRE'
+  | 'LEFT_FIRE'
+  | 'SCOPE'
+  | 'JOYSTICK'
+  | 'JUMP'
+  | 'CROUCH'
+  | 'PRONE'
+  | 'GLOO_WALL'
+  | 'WEAPON_SWITCH'
+  | 'PRIMARY_WEAPON'
+  | 'SECONDARY_WEAPON'
+  | 'MEDKIT'
+  | 'BACKPACK'
+  | 'SPRINT'
+  | 'RELOAD'
+  | 'GRENADE'
+  | 'CUSTOM';
+
+export interface HudButton {
+  id: string;
+  type: HudControlType;
+  label: string;
+  xPercent: number;
+  yPercent: number;
+  sizePercent: number;
+  opacityPercent: number;
+  assignedFinger: FingerId;
+  detectionSource: 'OCR_TEXT' | 'CV_HOTSPOT' | 'MANUAL';
+  confidence: number;
+}
+
+export interface HudOverlap {
+  aId: string;
+  bId: string;
+  overlapRatio: number;
+}
+
+export interface HudLayout {
+  id: string;
+  playerId: string;
+  name: string;
+  aspectRatioLabel: '20:9' | '16:9' | 'CUSTOM';
+  screenshotDataUrl: string | null;
+  buttons: HudButton[];
+  overlaps: HudOverlap[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ShotOutcome =
+  | 'HEADSHOT'
+  | 'BODY_SHOT'
+  | 'OVERSHOOT'
+  | 'UNDERSHOOT'
+  | 'MISS_RECOIL'
+  | 'UNCLASSIFIED';
+
+export interface AimTrajectorySample {
+  timestampSec: number;
+  estDragDx: number;
+  estDragDy: number;
+  estDragSpeed: number;
+  estStability: number;
+  flashScore: number;
+  redHitScore: number;
+  bodyHitScore: number;
+  movementActivity: number;
+}
+
+export interface ShotEvent {
+  id: string;
+  timestampSec: number;
+  outcome: ShotOutcome;
+  source: 'CV_ESTIMATED' | 'USER_ANNOTATED';
+  estDragDirection: 'VERTICAL' | 'DIAGONAL' | 'HORIZONTAL' | 'MINIMAL';
+  estPreFireDragPx: number;
+  estPostFireOvershootPx: number;
+  estPreFireDurationMs: number;
+  movingWhileShooting: boolean;
+  confidence: number;
+  note: string;
+  annotatedFrameDataUrl: string | null;
+}
+
+export interface GameplayIssueDiagnosis {
+  id: string;
+  issue: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  evidence: string;
+  recommendationHint: string;
+}
+
+export interface GameplayAnalysisReport {
+  id: string;
+  playerId: string;
+  fileName: string;
+  fileSizeMb: number;
+  videoWidth: number;
+  videoHeight: number;
+  durationSec: number;
+  analyzedWindowSec: { start: number; end: number };
+  sampleFps: number;
+  weaponName: string;
+  gameMode: string;
+  sensitivitySnapshot: SensitivityValues;
+  sensitivityProfileId: string | null;
+  notes: string;
+  cvBackendLabel: string;
+  samples: AimTrajectorySample[];
+  shots: ShotEvent[];
+  metrics: {
+    totalShots: number;
+    headshotCount: number;
+    bodyShotCount: number;
+    overshootCount: number;
+    undershootCount: number;
+    headshotRatePct: number | null;
+    bodyShotRatePct: number | null;
+    avgEstDragSpeed: number;
+    avgEstDragDistance: number;
+    aimStabilityScore: number;
+    movingShotPct: number;
+  };
+  diagnoses: GameplayIssueDiagnosis[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type WeaponCategory =
+  | 'Assault Rifle'
+  | 'SMG'
+  | 'Shotgun'
+  | 'Sniper'
+  | 'Marksman Rifle'
+  | 'Pistol'
+  | 'LMG'
+  | 'Melee';
+
+export interface SimWeaponSpec {
+  id: string;
+  name: string;
+  category: WeaponCategory;
+  effectiveRange: 'Close' | 'Mid' | 'Long';
+  firingCharacteristic: string;
+  recoilBehavior: string;
+  recoilKickFactor: number;
+  spreadAngleDeg: number;
+  recommendedScopeKey: keyof SensitivityValues;
+  scopeCompatibility: string[];
+  aimingStyle: string;
+  gameVersion: string;
+  dataSource: string;
+  confidenceLevel: 'QUALITATIVE_APPROXIMATION' | 'PUBLIC_VERIFIED';
+  isApproximation: boolean;
+}
+
+export interface WeaponRecord {
+  id: string;
+  name: string;
+  category: WeaponCategory;
+  effectiveRange: 'Close' | 'Mid' | 'Long' | 'Close–Mid';
+  firingCharacteristics: string;
+  recoilAnalysis: string;
+  suggestedTechnique: string;
+  scopeCompatibility: string[];
+  recommendedScopeKey: keyof SensitivityValues;
+  sensitivityOffsetHint: number;
+  lastVerifiedVersion: string;
+  dataSource: string;
+  confidenceLevel: 'PUBLIC_VERIFIED' | 'QUALITATIVE_APPROXIMATION';
+  needsVerification: boolean;
+  archived: boolean;
+  updatedAt: string;
+}
+
+export interface GamePatchRecord {
+  id: string;
+  version: string;
+  releaseDate: string;
+  sensitivityScaleMax: 100 | 200;
+  weaponChanges: string[];
+  sensitivityChanges: string[];
+  controlChanges: string[];
+  mechanicChanges: string[];
+  affectedWeaponNames: string[];
+  affectsSensitivityRecommendations: boolean;
+  lastVerificationDate: string;
+  dataSource: string;
+  confidenceLevel: 'PUBLIC_VERIFIED' | 'ADMIN_MANUAL';
+  verifiedReviewed: boolean;
+}
+
+export type TargetMovementMode =
+  | 'STATIONARY'
+  | 'STRAFE_LEFT_RIGHT'
+  | 'APPROACH_RETREAT'
+  | 'ELEVATION_JUMP_CROUCH'
+  | 'MIXED_COMBAT';
+
+export type SimDistanceBand = 'Close' | 'Mid' | 'Long' | 'Mixed';
+
+export interface NetworkSimConfig {
+  latencyMs: number;
+  jitterMs: number;
+  packetLossPct: number;
+}
+
+export interface SimScenarioConfig {
+  seed: number;
+  targetCount: number;
+  targetSpeedMultiplier: number;
+  distanceBand: SimDistanceBand;
+  movementMode: TargetMovementMode;
+  playerMoving: boolean;
+  network: NetworkSimConfig;
+}
+
+export interface SimulationTrialMetric {
+  trialIndex: number;
+  acquisitionTimeMs: number;
+  aimDeviationDeg: number;
+  overshootDeg: number;
+  undershootDeg: number;
+  correctionCount: number;
+  headAligned: boolean;
+  firstShotHit: boolean;
+  droppedByPacketLoss: boolean;
+  effectivePingMs: number;
+}
+
+export interface SimulationRun {
+  id: string;
+  playerId: string;
+  mode: 'FINGERPRINT_REPLAY' | 'MANUAL_LIVE_PLAY';
+  weaponId: string;
+  weaponName: string;
+  sensitivityProfileId: string;
+  sensitivityProfileName: string;
+  sensitivitySnapshot: SensitivityValues;
+  movementReferenceLabel: string;
+  usedRealPlayerData: boolean;
+  scenario: SimScenarioConfig;
+  trials: SimulationTrialMetric[];
+  metrics: {
+    avgAcquisitionMs: number;
+    avgAimDeviationDeg: number;
+    avgOvershootDeg: number;
+    avgUndershootDeg: number;
+    firstShotAccuracyPct: number;
+    headAlignmentPct: number;
+    avgCorrectionFrequency: number;
+    movementStabilityScore: number;
+    latencyAdjustedAccuracyPct: number;
+    consistencyAcrossTrialsPct: number;
+  };
+  createdAt: string;
+}
+
+export interface SettingRecommendationDetail {
+  key: keyof SensitivityValues | 'fireButtonSizePercent';
+  label: string;
+  currentValue: number;
+  recommendedValue: number;
+  difference: number;
+  reason: string;
+  evidence: string;
+  expectedBenefit: string;
+  confidence: 'LOW' | 'MEDIUM' | 'HIGH';
+  potentialDownside: string;
+  testingInstructions: string;
+}
+
+export interface OptimizedRecommendationProfile {
+  variant: 'BALANCED_ONE_TAP' | 'FAST_ONE_TAP' | 'PRECISION_ONE_TAP';
+  title: string;
+  summary: string;
+  values: SensitivityValues;
+  recommendedFireButtonSize: number;
+  simBenchmarkSummary: {
+    baselineHeadAlignPct: number;
+    candidateHeadAlignPct: number;
+    baselineOvershootDeg: number;
+    candidateOvershootDeg: number;
+    baselineUndershootDeg: number;
+    candidateUndershootDeg: number;
+    consistencyPct: number;
+  };
+  details: SettingRecommendationDetail[];
+  overallConfidence: 'LOW' | 'MEDIUM' | 'HIGH';
+}
+
+export interface OptimizationRun {
+  id: string;
+  playerId: string;
+  baselineProfileId: string;
+  baselineProfileName: string;
+  algorithmLabel: string;
+  diagnosedProblem: string;
+  evidenceSourcesUsed: string[];
+  candidatesEvaluatedCount: number;
+  recommendations: OptimizedRecommendationProfile[];
+  createdAt: string;
+}
+
+export interface VerificationComparison {
+  beforeReportId: string;
+  afterReportId: string;
+  headshotDeltaPct: number | null;
+  bodyShotDeltaPct: number | null;
+  overshootDelta: number;
+  undershootDelta: number;
+  stabilityDelta: number;
+  verified: boolean;
+  verdictSummary: string;
+}
+
+export interface FingerAssignment {
+  finger: FingerId;
+  actions: string[];
+}
+
+export interface MovementFingerprint {
+  status: 'UNMEASURED' | 'CALIBRATING' | 'ACTIVE';
+  sampleCount: number;
+  avgDragSpeedPxPerSec: number | null;
+  typicalDragDistancePx: number | null;
+  shortSwipeAvgPx?: number | null;
+  longSwipeAvgPx?: number | null;
+  verticalSwipeSpeedPxPerSec?: number | null;
+  horizontalSwipeSpeedPxPerSec?: number | null;
+  diagonalSwipeSpeedPxPerSec?: number | null;
+  calibrationConsistencyPct?: number | null;
+  aimStabilityScore: number | null;
+  dominantAimIssue: string | null;
+  preferredEngagementRange: 'Close' | 'Mid' | 'Long' | 'Mixed';
+  updatedAt: string | null;
+}
+
+export interface PlayerProfile {
+  id: string;
+  callsign: string;
+  game: 'Free Fire MAX';
+  gameVersion: string;
+  playstyle: PlaystyleClaw;
+  deviceId: string;
+  activeSensitivityProfileId: string;
+  activeHudLayoutId?: string | null;
+  preferredNetworkMs: { min: number; max: number };
+  goals: string[];
+  fingerMapping: FingerAssignment[];
+  movementFingerprint: MovementFingerprint;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppPreferences {
+  freeModeLocked: boolean;
+  paidIntegrationsEnabled: false;
+  activePlayerId: string;
+}
+
+export interface LabExportBundle {
+  schemaVersion: number;
+  exportedAt: string;
+  appName: 'ONE TAP AI LAB';
+  players: PlayerProfile[];
+  devices: DeviceProfile[];
+  sensitivityProfiles: SensitivityProfile[];
+  sensitivityHistory: SensitivityHistoryEntry[];
+  touchCalibrations?: TouchCalibrationSession[];
+  hudLayouts?: HudLayout[];
+  gameplayReports?: GameplayAnalysisReport[];
+  simulationRuns?: SimulationRun[];
+  optimizationRuns?: OptimizationRun[];
+  weapons?: WeaponRecord[];
+  gamePatches?: GamePatchRecord[];
+}
+<<<FILE:src/database/indexedDb.ts>>>
+import type {
+  AppPreferences,
+  DeviceProfile,
+  GamePatchRecord,
+  GameplayAnalysisReport,
+  HudLayout,
+  LabExportBundle,
+  OptimizationRun,
+  PlayerProfile,
+  SensitivityHistoryEntry,
+  SensitivityProfile,
+  SimulationRun,
+  TouchCalibrationSession,
+  WeaponRecord
+} from '../types';
+
+const DB_NAME = 'OneTapAiLabDB';
+const DB_VERSION = 6;
+const PREFS_KEY = 'one_tap_ai_lab_prefs_v1';
+
+export type StoreName =
+  | 'players'
+  | 'devices'
+  | 'sensitivityProfiles'
+  | 'sensitivityHistory'
+  | 'touchCalibrations'
+  | 'hudLayouts'
+  | 'gameplayReports'
+  | 'simulationRuns'
+  | 'optimizationRuns'
+  | 'weapons'
+  | 'gamePatches';
+
+function openLabDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      const storesWithPlayerIndex: StoreName[] = [
+        'sensitivityProfiles',
+        'sensitivityHistory',
+        'touchCalibrations',
+        'hudLayouts',
+        'gameplayReports',
+        'simulationRuns',
+        'optimizationRuns'
+      ];
+      const simpleStores: StoreName[] = ['players', 'devices', 'weapons', 'gamePatches'];
+      for (const s of simpleStores) {
+        if (!db.objectStoreNames.contains(s)) {
+          db.createObjectStore(s, { keyPath: 'id' });
+        }
+      }
+      for (const s of storesWithPlayerIndex) {
+        if (!db.objectStoreNames.contains(s)) {
+          const store = db.createObjectStore(s, { keyPath: 'id' });
+          store.createIndex('by_player', 'playerId', { unique: false });
+        }
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Failed to open IndexedDB'));
+  });
+}
+
+export async function dbGetAll<T>(storeName: StoreName): Promise<T[]> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAll();
+    req.onsuccess = () => resolve((req.result as T[]) ?? []);
+    req.onerror = () => reject(req.error ?? new Error(`Read failed for ${storeName}`));
+  });
+}
+
+export async function dbPut<T>(storeName: StoreName, record: T): Promise<void> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Write failed for ${storeName}`));
+  });
+}
+
+export async function dbDelete(storeName: StoreName, id: string): Promise<void> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Delete failed for ${storeName}`));
+  });
+}
+
+export async function dbClearAll(): Promise<void> {
+  const db = await openLabDb();
+  const stores: StoreName[] = [
+    'players',
+    'devices',
+    'sensitivityProfiles',
+    'sensitivityHistory',
+    'touchCalibrations',
+    'hudLayouts',
+    'gameplayReports',
+    'simulationRuns',
+    'optimizationRuns',
+    'weapons',
+    'gamePatches'
+  ];
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, 'readwrite');
+    for (const s of stores) tx.objectStore(s).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed clearing IndexedDB'));
+  });
+}
+
+export function loadPreferences(): AppPreferences | null {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    return raw ? (JSON.parse(raw) as AppPreferences) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePreferences(prefs: AppPreferences): void {
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+}
+
+export async function exportAllLabData(): Promise<LabExportBundle> {
+  const [
+    players,
+    devices,
+    sensitivityProfiles,
+    sensitivityHistory,
+    touchCalibrations,
+    hudLayouts,
+    gameplayReports,
+    simulationRuns,
+    optimizationRuns,
+    weapons,
+    gamePatches
+  ] = await Promise.all([
+    dbGetAll<PlayerProfile>('players'),
+    dbGetAll<DeviceProfile>('devices'),
+    dbGetAll<SensitivityProfile>('sensitivityProfiles'),
+    dbGetAll<SensitivityHistoryEntry>('sensitivityHistory'),
+    dbGetAll<TouchCalibrationSession>('touchCalibrations'),
+    dbGetAll<HudLayout>('hudLayouts'),
+    dbGetAll<GameplayAnalysisReport>('gameplayReports'),
+    dbGetAll<SimulationRun>('simulationRuns'),
+    dbGetAll<OptimizationRun>('optimizationRuns'),
+    dbGetAll<WeaponRecord>('weapons'),
+    dbGetAll<GamePatchRecord>('gamePatches')
+  ]);
+  return {
+    schemaVersion: 6,
+    exportedAt: new Date().toISOString(),
+    appName: 'ONE TAP AI LAB',
+    players,
+    devices,
+    sensitivityProfiles,
+    sensitivityHistory,
+    touchCalibrations,
+    hudLayouts,
+    gameplayReports,
+    simulationRuns,
+    optimizationRuns,
+    weapons,
+    gamePatches
+  };
+}
+
+export async function importLabBundle(bundle: LabExportBundle): Promise<void> {
+  if (
+    bundle.appName !== 'ONE TAP AI LAB' ||
+    bundle.schemaVersion < 1 ||
+    bundle.schemaVersion > 6
+  ) {
+    throw new Error('Incompatible backup file format or schema version.');
+  }
+  await dbClearAll();
+  for (const d of bundle.devices) await dbPut('devices', d);
+  for (const p of bundle.players) await dbPut('players', p);
+  for (const sp of bundle.sensitivityProfiles) await dbPut('sensitivityProfiles', sp);
+  for (const sh of bundle.sensitivityHistory) await dbPut('sensitivityHistory', sh);
+  if (bundle.touchCalibrations) for (const tc of bundle.touchCalibrations) await dbPut('touchCalibrations', tc);
+  if (bundle.hudLayouts) for (const hl of bundle.hudLayouts) await dbPut('hudLayouts', hl);
+  if (bundle.gameplayReports) for (const gr of bundle.gameplayReports) await dbPut('gameplayReports', gr);
+  if (bundle.simulationRuns) for (const sr of bundle.simulationRuns) await dbPut('simulationRuns', sr);
+  if (bundle.optimizationRuns) for (const op of bundle.optimizationRuns) await dbPut('optimizationRuns', op);
+  if (bundle.weapons) for (const w of bundle.weapons) await dbPut('weapons', w);
+  if (bundle.gamePatches) for (const gp of bundle.gamePatches) await dbPut('gamePatches', gp);
+}
+
+export async function getStorageQuotaEstimate(): Promise<{
+  supported: boolean;
+  usageBytes: number;
+  quotaBytes: number;
+}> {
+  if (!navigator.storage || !navigator.storage.estimate) {
+    return { supported: false, usageBytes: 0, quotaBytes: 0 };
+  }
+  const est = await navigator.storage.estimate();
+  return {
+    supported: true,
+    usageBytes: est.usage ?? 0,
+    quotaBytes: est.quota ?? 0
+  };
+}
+<<<FILE:src/weapons/weaponDatabase.ts>>>
+import type { SensitivityValues, WeaponCategory, WeaponRecord } from '../types';
+
+const NOW = '2026-12-18T00:00:00.000Z';
+
+function makeWeapon(
+  id: string,
+  name: string,
+  category: WeaponCategory,
+  effectiveRange: WeaponRecord['effectiveRange'],
+  recommendedScopeKey: keyof SensitivityValues,
+  sensitivityOffsetHint: number,
+  firingCharacteristics: string,
+  recoilAnalysis: string,
+  suggestedTechnique: string,
+  scopeCompatibility: string[],
+  confidenceLevel: WeaponRecord['confidenceLevel'] = 'PUBLIC_VERIFIED'
+): WeaponRecord {
+  return {
+    id,
+    name,
+    category,
+    effectiveRange,
+    firingCharacteristics,
+    recoilAnalysis,
+    suggestedTechnique,
+    scopeCompatibility,
+    recommendedScopeKey,
+    sensitivityOffsetHint,
+    lastVerifiedVersion: 'OB56',
+    dataSource: 'Garena Free Fire Weapons Reference & Public OB56 Documentation (No fabricated DPS stats)',
+    confidenceLevel,
+    needsVerification: false,
+    archived: false,
+    updatedAt: NOW
+  };
+}
+
+export const INITIAL_WEAPON_CATALOG: WeaponRecord[] = [
+  // Shotguns
+  makeWeapon('wp_m1887', 'M1887', 'Shotgun', 'Close', 'general', 4, '2-round double-barrel shotgun with high burst pellet output.', 'Resets between shells; wide close-range spread.', 'Rapid long vertical or J-curve drag from upper chest to head.', ['General / Hip-fire']),
+  makeWeapon('wp_m1014', 'M1014', 'Shotgun', 'Close', 'general', 3, 'Semi-auto shotgun (upgradeable up to Tier III in BR).', 'Rapid repeated shots widen pellet spread if spammed.', 'Paced single upward drag per shot rather than panic spam.', ['General / Hip-fire']),
+  makeWeapon('wp_spas12', 'SPAS12', 'Shotgun', 'Close', 'general', 2, 'Single-shot pump/semi shotgun suited for close flicks.', 'Noticeable kick between shots.', 'Quick vertical flick and immediate gloo wall cancel.', ['General / Hip-fire']),
+  makeWeapon('wp_mag7', 'MAG-7', 'Shotgun', 'Close', 'general', 0, 'Fast-firing automatic magazine shotgun.', 'Rapid vertical kick during sustained fire.', 'Short controlled burst drags while strafing.', ['General / Hip-fire']),
+  makeWeapon('wp_trogon', 'Trogon', 'Shotgun', 'Close–Mid', 'general', 1, '3-round burst shotgun with alternate grenade launcher mode.', '3-round burst creates upward kick across burst.', 'Start crosshair slightly lower-chest so burst climbs onto head.', ['General / Hip-fire']),
+  makeWeapon('wp_m590', 'M590', 'Shotgun', 'Close–Mid', 'general', 2, 'High-impact mid-to-close shotgun.', 'Heavy kick per shell.', 'Clean single upward drag at close-mid engagement.', ['General / Hip-fire']),
+  makeWeapon('wp_chargebuster', 'Charge Buster', 'Shotgun', 'Close–Mid', 'general', 0, 'Hold-to-charge plasma shotgun tightening spread at full charge.', 'Low kick once released; timing depends on hold-drag.', 'Pre-charge behind cover, peek and release with short drag.', ['General / Hip-fire']),
+
+  // Pistols
+  makeWeapon('wp_deagle', 'Desert Eagle', 'Pistol', 'Close–Mid', 'redDot', -2, 'High-impact semi-auto pistol; premier Clash Squad one-tap sidearm.', 'Sharp single-shot recoil; rapid tapping reduces accuracy.', 'Smooth chest-to-head one-tap drag with brief reset pause.', ['General', 'Red Dot']),
+  makeWeapon('wp_m500', 'M500', 'Pistol', 'Mid', 'redDot', -3, 'Scoped revolver pistol suited for early-round headshots.', 'Moderate kick between taps.', 'Use built-in 2x scope or Red Dot for clean standing head taps.', ['General', 'Red Dot', '2X Scope']),
+  makeWeapon('wp_usp', 'USP / Dual USP', 'Pistol', 'Close', 'general', 0, 'Lightweight fast-firing starter pistol.', 'Minimal kick, noticeable spread over distance.', 'Close-range rapid drags.', ['General']),
+  makeWeapon('wp_g18', 'G18', 'Pistol', 'Close', 'general', 1, 'High-rate semi/burst Clash Squad starter pistol.', 'Spread rises quickly if spammed.', '2–3 shot upward drag bursts.', ['General']),
+  makeWeapon('wp_miniuzi', 'Mini Uzi', 'Pistol', 'Close', 'general', 2, 'Full-auto SMG-style secondary pistol.', 'Fast bloom after initial shots.', 'Immediate upward drag on first 4 bullets.', ['General']),
+
+  // Marksman Rifles
+  makeWeapon('wp_woodpecker', 'Woodpecker', 'Marksman Rifle', 'Mid', 'scope4x', -4, 'Semi-auto marksman rifle built for precision single headshots.', 'Predictable vertical kick; punishes moving spam.', 'Stop movement briefly, short precise upward snap.', ['Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_ac80', 'AC80', 'Marksman Rifle', 'Long', 'scope2x', -3, 'Semi-auto marksman rifle with bonus consecutive hit pressure.', 'Controlled vertical kick.', 'Consistent 2-tap rhythm aiming neck-to-head.', ['Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_winchester', 'Winchester', 'Marksman Rifle', 'Mid', 'scope2x', -1, 'Lever-action marksman rifle with distinctive burst firing rhythm.', 'Steady rhythmic recoil.', 'Match drag tempo to lever-action cadence.', ['Red Dot', '2X Scope']),
+  makeWeapon('wp_svd', 'SVD', 'Marksman Rifle', 'Long', 'scope4x', -4, 'High-precision airdrop marksman rifle.', 'Firm single-shot kick.', 'Micro-drag vertical flick at long distance.', ['Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_sks', 'SKS', 'Marksman Rifle', 'Long', 'scope4x', -3, 'Semi-auto sharpshooter rifle.', 'Moderate kick requiring attachment stability.', 'Paced single taps with 2X/4X tracking.', ['Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_m14', 'M14', 'Marksman Rifle', 'Long', 'scope4x', -2, 'Long-range precision rifle (supports Rage Core).', 'Steady vertical climb.', 'Controlled burst taps.', ['Red Dot', '2X Scope', '4X Scope']),
+
+  // SMGs
+  makeWeapon('wp_mp40', 'MP40', 'SMG', 'Close', 'general', 5, 'Very high fire-rate close-quarters SMG.', 'Rapid recoil bloom after first few rounds.', 'Aggressive early vertical drag while strafing.', ['General (No scope slot)']),
+  makeWeapon('wp_ump', 'UMP', 'SMG', 'Close–Mid', 'redDot', 1, 'Balanced armor-piercing SMG.', 'Smooth predictable climb.', 'Diagonal drag tracking on strafing targets.', ['General', 'Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_mp5', 'MP5', 'SMG', 'Close–Mid', 'redDot', 0, 'Stable SMG (upgradeable up to Tier III).', 'Low-to-moderate horizontal wobble.', 'Clean red-dot upward drag bursts.', ['General', 'Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_thompson', 'Thompson', 'SMG', 'Close', 'general', 3, 'High-capacity close-range SMG.', 'Moderate kick over long sprays.', 'Close-range circular/diagonal drag.', ['General (No scope slot)']),
+  makeWeapon('wp_mac10', 'MAC10', 'SMG', 'Close', 'general', 3, 'Suppressed high-mobility SMG.', 'Fast bloom at mid range.', 'Close-quarters strafe drag.', ['General', 'Red Dot']),
+  makeWeapon('wp_bizon', 'Bizon', 'SMG', 'Close–Mid', 'redDot', 2, 'High-magazine SMG.', 'Noticeable spread at longer range.', 'Burst drags at chest-head height.', ['General', 'Red Dot', '2X Scope']),
+  makeWeapon('wp_skorp', 'Skorp', 'SMG', 'Close–Mid', 'redDot', 0, 'High-rate SMG using steady upward recoil pull system.', 'Predictable vertical climb rather than pure random bloom.', 'Counter steady upward recoil climb smoothly with thumb.', ['General', 'Red Dot', '2X Scope']),
+
+  // Assault Rifles
+  makeWeapon('wp_groza', 'Groza', 'Assault Rifle', 'Mid', 'scope2x', -2, 'High-tier versatile airdrop assault rifle.', 'Tight, dependable recoil pattern.', 'Short crisp drag in 3–5 round bursts.', ['Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_scar', 'SCAR', 'Assault Rifle', 'Mid', 'scope2x', 0, 'Accessible, controllable mid-range assault rifle.', 'Predictable vertical kick; smooth with foregrip.', '3-round drag bursts at mid range.', ['Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_ak47', 'AK', 'Assault Rifle', 'Mid', 'scope2x', -3, 'High-impact AR demanding strong recoil control.', 'Heavy vertical + slight horizontal kick.', 'Tap or short 2–3 round bursts; reset frequently.', ['Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_m4a1', 'M4A1', 'Assault Rifle', 'Long', 'scope4x', -1, 'All-rounder long-capable AR (upgradeable).', 'Very stable handling.', 'Consistent tracking drags with 2X/4X.', ['Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_m7', 'M7', 'Assault Rifle', 'Mid', 'scope2x', -1, 'Full-auto AR using steady upward recoil pull mechanic.', 'Steadily pulls aim upward while firing rather than random spread.', 'Guide initial shot onto chest and let controlled thumb hold keep head level.', ['Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_xm8', 'XM8', 'Assault Rifle', 'Mid', 'scope2x', 0, 'Pre-scoped (2x) mobile assault rifle.', 'Clean ADS stability while strafing.', 'Strafe-and-drag with built-in 2X.', ['Built-in 2X Scope']),
+  makeWeapon('wp_parafal', 'PARAFAL', 'Assault Rifle', 'Long', 'scope4x', -3, 'Slow-firing heavy-hitting AR.', 'Strong per-shot kick.', 'Marksman-style single-tap upward flicks.', ['Red Dot', '2X Scope', '4X Scope']),
+  makeWeapon('wp_aug', 'AUG', 'Assault Rifle', 'Mid', 'scope2x', 0, 'Pre-equipped 2X AR with fast handling.', 'Balanced recoil.', 'Smooth mid-range drag.', ['Built-in 2X Scope']),
+
+  // Snipers
+  makeWeapon('wp_awm', 'AWM', 'Sniper', 'Long', 'sniperScope', 0, 'Classic bolt-action airdrop sniper.', 'Single-shot reset.', 'Quick scope-in flick + instant quick weapon switch.', ['Sniper Scope']),
+  makeWeapon('wp_m82b', 'M82B', 'Sniper', 'Long', 'sniperScope', -2, 'Anti-materiel sniper able to pierce Gloo Walls.', 'Heavy handling; slower switch rhythm.', 'Pre-aim behind cover, quick scope drag & switch.', ['Sniper Scope']),
+  makeWeapon('wp_kar98k', 'Kar98k', 'Sniper', 'Long', 'sniperScope', 1, 'Lightweight bolt sniper (supports Biometric Scope).', 'Clean single-shot reset.', 'Double-sniper quick-switch flick.', ['Sniper Scope']),
+  makeWeapon('wp_vsk94', 'VSK94', 'Sniper', 'Long', 'sniperScope', 0, 'Lightweight sniper with special aiming mechanism.', 'Fast ADS transition.', 'Rapid flick and reposition.', ['Special Sniper Scope']),
+  makeWeapon('wp_hawk', 'Hawk', 'Sniper', 'Long', 'sniperScope', 0, 'Precision long-range sniper.', 'Single-shot reset.', 'Measured sniper scope drag.', ['Sniper Scope']),
+
+  // LMGs
+  makeWeapon('wp_m249', 'M249', 'LMG', 'Mid', 'scope2x', -1, 'High-capacity squad suppression LMG.', 'Sustained spray widens spread; crouch improves stability.', 'Short 4-round bursts rather than holding trigger down.', ['Red Dot', '2X Scope']),
+  makeWeapon('wp_kord', 'Kord', 'LMG', 'Mid', 'scope2x', -1, 'LMG firing faster while crouching.', 'Stronger stability when crouched.', 'Crouch-burst drags for cover pressure.', ['Red Dot', '2X Scope']),
+
+  // Melee
+  makeWeapon('wp_katana', 'Katana', 'Melee', 'Close', 'general', 0, 'Close-quarters melee blade; OB56 lowered melee durability & removed sniper blocking.', 'No firearm recoil.', 'Relies on General camera turn speed during close-range chases.', ['General / Free Look'])
+];
+<<<FILE:src/weapons/knowledgeCenterData.ts>>>
+import type { GamePatchRecord, SensitivityProfile, WeaponRecord } from '../types';
+
+export const INITIAL_GAME_PATCHES: GamePatchRecord[] = [
+  {
+    id: 'patch_ob56',
+    version: 'OB56',
+    releaseDate: '2026-12-16',
+    sensitivityScaleMax: 200,
+    weaponChanges: [
+      'Added Winterlands Frost Weapons (bonus damage & ice-sculpture knock effect in BR/CS).',
+      'All melee weapons now have lower durability and can no longer block sniper rifle shots.'
+    ],
+    sensitivityChanges: [
+      '0–200 sensitivity scale remains active across General, Red Dot, 2X, 4X, Sniper, and Free Look.'
+    ],
+    controlChanges: [
+      'Crosshair color now shifts from red to yellow when aiming at an Arsenal or vehicle.',
+      'Weapon HUD now displays during the parachuting phase.',
+      'Added grenade throw Cancel button while cooking and vibration/audio revive cues.'
+    ],
+    mechanicChanges: [
+      'Winterlands: Before Dawn seasonal Bermuda updates (Frost Castle POI, Snowy Owl flight, Duo Horse Riding, tiered War Chests, Ultra Airdrop team revives).'
+    ],
+    affectedWeaponNames: ['Katana', 'AWM', 'M82B', 'Kar98k'],
+    affectsSensitivityRecommendations: false,
+    lastVerificationDate: '2026-12-18',
+    dataSource: 'Official Garena Free Fire OB56 Patch Notes (15–16 Dec 2026)',
+    confidenceLevel: 'PUBLIC_VERIFIED',
+    verifiedReviewed: true
+  },
+  {
+    id: 'patch_ob55',
+    version: 'OB55',
+    releaseDate: '2026-09-10',
+    sensitivityScaleMax: 200,
+    weaponChanges: [
+      'Continued weapon balance alongside tactical device split.'
+    ],
+    sensitivityChanges: ['0–200 sensitivity scale unchanged.'],
+    controlChanges: ['Loadout UI split Tactical Devices into Active + Passive slots.'],
+    mechanicChanges: ['Carry 1 Active + 1 Passive tactical device simultaneously in BR/CS.'],
+    affectedWeaponNames: [],
+    affectsSensitivityRecommendations: false,
+    lastVerificationDate: '2026-09-15',
+    dataSource: 'Official Garena Free Fire OB55 Patch Notes (10 Sep 2026)',
+    confidenceLevel: 'PUBLIC_VERIFIED',
+    verifiedReviewed: true
+  },
+  {
+    id: 'patch_ob44',
+    version: 'OB44',
+    releaseDate: '2024-04-17',
+    sensitivityScaleMax: 200,
+    weaponChanges: ['Baseline firearm balancing prior to 2025/2026 updates.'],
+    sensitivityChanges: [
+      'Raised in-game sensitivity slider ceiling from 0–100 to 0–200 across all sensitivity sliders.'
+    ],
+    controlChanges: ['Extended slider precision for high-refresh smartphones.'],
+    mechanicChanges: ['Major sensitivity scale migration milestone.'],
+    affectedWeaponNames: [],
+    affectsSensitivityRecommendations: true,
+    lastVerificationDate: '2026-12-18',
+    dataSource: 'Official Garena Free Fire OB44 Patch Notes',
+    confidenceLevel: 'PUBLIC_VERIFIED',
+    verifiedReviewed: true
+  }
+];
+
+export interface OutdatedAuditSummary {
+  latestVersion: string;
+  hasUnreviewedPatch: boolean;
+  outdatedWeaponsCount: number;
+  outdatedProfilesCount: number;
+  alertMessage: string | null;
+}
+
+export function computeOutdatedAudit(
+  patches: GamePatchRecord[],
+  weapons: WeaponRecord[],
+  profiles: SensitivityProfile[]
+): OutdatedAuditSummary {
+  const sorted = [...patches].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
+  const latest = sorted[0];
+  if (!latest) {
+    return {
+      latestVersion: 'OB56',
+      hasUnreviewedPatch: false,
+      outdatedWeaponsCount: 0,
+      outdatedProfilesCount: 0,
+      alertMessage: null
+    };
+  }
+
+  const outdatedWeapons = weapons.filter(
+    (w) => !w.archived && (w.needsVerification || w.lastVerifiedVersion !== latest.version)
+  );
+  const outdatedProfiles = profiles.filter(
+    (p) =>
+      p.scaleMax !== latest.sensitivityScaleMax ||
+      (latest.affectsSensitivityRecommendations && p.gameVersion !== latest.version)
+  );
+  const unreviewed = !latest.verifiedReviewed;
+
+  const hasWarning =
+    unreviewed || outdatedWeapons.length > 0 || outdatedProfiles.length > 0;
+
+  return {
+    latestVersion: latest.version,
+    hasUnreviewedPatch: unreviewed,
+    outdatedWeaponsCount: outdatedWeapons.length,
+    outdatedProfilesCount: outdatedProfiles.length,
+    alertMessage: hasWarning
+      ? `Patch ${latest.version} flags ${outdatedWeapons.length} weapon record(s) and ${outdatedProfiles.length} sensitivity profile(s) for verification.`
+      : null
+  };
+}
