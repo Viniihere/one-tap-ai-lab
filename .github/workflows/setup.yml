@@ -1,0 +1,42 @@
+name: Unpack ONE TAP AI LAB
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'bundle-*.txt'
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Unpack modular files
+        run: |
+          node -e '
+          const fs = require("fs");
+          const path = require("path");
+          for (const file of fs.readdirSync(".")) {
+            if (!/^bundle-.*\.txt$/.test(file)) continue;
+            const text = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+            const parts = text.split(/^<<<FILE:(.+)>>>$/m);
+            for (let i = 1; i < parts.length; i += 2) {
+              const target = parts[i].trim();
+              if (!target || target.includes("..")) continue;
+              const content = parts[i + 1].replace(/^\n/, "");
+              fs.mkdirSync(path.dirname(target), { recursive: true });
+              fs.writeFileSync(target, content, "utf8");
+            }
+            fs.unlinkSync(file);
+          }
+          '
+      - name: Commit modular files
+        run: |
+          git config user.name "OneTapBot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A
+          git diff --staged --quiet || git commit -m "Unpack ONE TAP AI LAB modular files"
+          git push
