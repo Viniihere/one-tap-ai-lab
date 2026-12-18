@@ -21,10 +21,17 @@ import {
   mergeGameplayIntoFingerprint,
   recomputeReportMetrics
 } from '../engines/videoAnalysis/videoAnalyzer';
+import {
+  computeOutdatedAudit,
+  INITIAL_GAME_PATCHES,
+  type OutdatedAuditSummary
+} from '../weapons/knowledgeCenterData';
+import { INITIAL_WEAPON_CATALOG } from '../weapons/weaponDatabase';
 import type {
   BrowserProbeSnapshot,
   DeviceProfile,
   FingerAssignment,
+  GamePatchRecord,
   GameplayAnalysisReport,
   HudLayout,
   LabExportBundle,
@@ -36,7 +43,8 @@ import type {
   SensitivityProfile,
   SimulationRun,
   TouchCalibrationSession,
-  TouchCalibrationTrial
+  TouchCalibrationTrial,
+  WeaponRecord
 } from '../types';
 
 interface LabContextValue {
@@ -51,6 +59,9 @@ interface LabContextValue {
   gameplayReports: GameplayAnalysisReport[];
   simulationRuns: SimulationRun[];
   optimizationRuns: OptimizationRun[];
+  weapons: WeaponRecord[];
+  gamePatches: GamePatchRecord[];
+  outdatedAudit: OutdatedAuditSummary;
   activePlayer: PlayerProfile | null;
   activeDevice: DeviceProfile | null;
   activeSensitivityProfile: SensitivityProfile | null;
@@ -82,6 +93,11 @@ interface LabContextValue {
     baseline: SensitivityProfile
   ) => Promise<SensitivityProfile>;
   markProfileVerifiedByGameplay: (profileId: string, evidenceNote: string) => Promise<void>;
+  saveWeaponRecord: (weapon: WeaponRecord) => Promise<void>;
+  toggleArchiveWeapon: (weaponId: string) => Promise<void>;
+  verifyWeaponForLatestPatch: (weaponId: string) => Promise<void>;
+  logGamePatchUpdate: (patch: GamePatchRecord) => Promise<void>;
+  markPatchReviewed: (patchId: string) => Promise<void>;
   setActiveSensitivityProfile: (profileId: string) => Promise<void>;
   saveSensitivityChanges: (
     profile: SensitivityProfile,
@@ -110,11 +126,13 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [gameplayReports, setGameplayReports] = useState<GameplayAnalysisReport[]>([]);
   const [simulationRuns, setSimulationRuns] = useState<SimulationRun[]>([]);
   const [optimizationRuns, setOptimizationRuns] = useState<OptimizationRun[]>([]);
+  const [weapons, setWeapons] = useState<WeaponRecord[]>([]);
+  const [gamePatches, setGamePatches] = useState<GamePatchRecord[]>([]);
   const [activePlayerId, setActivePlayerId] = useState<string>('');
 
   const hydrate = useCallback(async () => {
     try {
-      let [p, d, sp, sh, tc, hl, gr, sr, op] = await Promise.all([
+      let [p, d, sp, sh, tc, hl, gr, sr, op, wp, gp] = await Promise.all([
         dbGetAll<PlayerProfile>('players'),
         dbGetAll<DeviceProfile>('devices'),
         dbGetAll<SensitivityProfile>('sensitivityProfiles'),
@@ -123,7 +141,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dbGetAll<HudLayout>('hudLayouts'),
         dbGetAll<GameplayAnalysisReport>('gameplayReports'),
         dbGetAll<SimulationRun>('simulationRuns'),
-        dbGetAll<OptimizationRun>('optimizationRuns')
+        dbGetAll<OptimizationRun>('optimizationRuns'),
+        dbGetAll<WeaponRecord>('weapons'),
+        dbGetAll<GamePatchRecord>('gamePatches')
       ]);
 
       if (p.length === 0) {
@@ -136,6 +156,16 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         d = [seed.device];
         sp = seed.sensitivityProfiles;
         sh = seed.sensitivityHistory;
+      }
+
+      if (wp.length === 0) {
+        for (const w of INITIAL_WEAPON_CATALOG) await dbPut('weapons', w);
+        wp = INITIAL_WEAPON_CATALOG;
+      }
+
+      if (gp.length === 0) {
+        for (const patch of INITIAL_GAME_PATCHES) await dbPut('gamePatches', patch);
+        gp = INITIAL_GAME_PATCHES;
       }
 
       const prefs = loadPreferences();
@@ -171,6 +201,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setOptimizationRuns(
         [...op].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       );
+      setWeapons([...wp].sort((a, b) => a.name.localeCompare(b.name)));
+      setGamePatches([...gp].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate)));
       setActivePlayerId(chosenPlayerId);
       setReady(true);
     } catch (err) {
@@ -195,6 +227,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       hudLayouts.find((h) => h.playerId === activePlayer.id) ??
       null
     : null;
+
+  const outdatedAudit = computeOutdatedAudit(gamePatches, weapons, sensitivityProfiles);
 
   const switchPlayer = useCallback((playerId: string) => {
     setActivePlayerId(playerId);
@@ -234,7 +268,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         playerId,
         name: `${input.callsign} Starting Baseline`,
         tag: 'CURRENT',
-        gameVersion: 'OB56',
+        gameVersion: outdatedAudit.latestVersion,
         scaleMax: 200,
         values: {
           general: input.ramGb >= 8 ? 165 : 180,
@@ -269,7 +303,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: playerId,
         callsign: input.callsign.trim(),
         game: 'Free Fire MAX',
-        gameVersion: 'OB56 (0–200 Scale)',
+        gameVersion: `${outdatedAudit.latestVersion} (0–200 Scale)`,
         playstyle: input.playstyle,
         deviceId,
         activeSensitivityProfileId: sensiId,
@@ -322,7 +356,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSensitivityHistory((prev) => [hist, ...prev]);
       switchPlayer(playerId);
     },
-    [switchPlayer]
+    [switchPlayer, outdatedAudit.latestVersion]
   );
 
   const updateDeviceProfile = useCallback(async (updated: DeviceProfile) => {
@@ -519,6 +553,87 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return run;
   }, []);
 
+  const saveWeaponRecord = useCallback(async (weapon: WeaponRecord) => {
+    const clean: WeaponRecord = { ...weapon, updatedAt: new Date().toISOString() };
+    await dbPut('weapons', clean);
+    setWeapons((prev) => {
+      const exists = prev.some((w) => w.id === clean.id);
+      const next = exists ? prev.map((w) => (w.id === clean.id ? clean : w)) : [...prev, clean];
+      return next.sort((a, b) => a.name.localeCompare(b.name));
+    });
+  }, []);
+
+  const toggleArchiveWeapon = useCallback(
+    async (weaponId: string) => {
+      const target = weapons.find((w) => w.id === weaponId);
+      if (!target) return;
+      await saveWeaponRecord({ ...target, archived: !target.archived });
+    },
+    [weapons, saveWeaponRecord]
+  );
+
+  const verifyWeaponForLatestPatch = useCallback(
+    async (weaponId: string) => {
+      const target = weapons.find((w) => w.id === weaponId);
+      if (!target) return;
+      await saveWeaponRecord({
+        ...target,
+        lastVerifiedVersion: outdatedAudit.latestVersion,
+        needsVerification: false
+      });
+    },
+    [weapons, outdatedAudit.latestVersion, saveWeaponRecord]
+  );
+
+  const logGamePatchUpdate = useCallback(
+    async (patch: GamePatchRecord) => {
+      await dbPut('gamePatches', patch);
+      setGamePatches((prev) =>
+        [patch, ...prev.filter((g) => g.id !== patch.id)].sort((a, b) =>
+          b.releaseDate.localeCompare(a.releaseDate)
+        )
+      );
+
+      // Flag affected weapons (or all weapons if sensitivity/recoil overhaul)
+      const affectedLower = patch.affectedWeaponNames.map((n) => n.toLowerCase());
+      const updatedWeapons: WeaponRecord[] = [];
+      for (const w of weapons) {
+        const hit =
+          patch.affectsSensitivityRecommendations ||
+          affectedLower.includes(w.name.toLowerCase()) ||
+          affectedLower.includes('all');
+        if (hit && !w.archived) {
+          const flagged: WeaponRecord = {
+            ...w,
+            needsVerification: true,
+            updatedAt: new Date().toISOString()
+          };
+          await dbPut('weapons', flagged);
+          updatedWeapons.push(flagged);
+        } else {
+          updatedWeapons.push(w);
+        }
+      }
+      setWeapons(updatedWeapons);
+    },
+    [weapons]
+  );
+
+  const markPatchReviewed = useCallback(
+    async (patchId: string) => {
+      const target = gamePatches.find((p) => p.id === patchId);
+      if (!target) return;
+      const reviewed: GamePatchRecord = {
+        ...target,
+        verifiedReviewed: true,
+        lastVerificationDate: new Date().toISOString().slice(0, 10)
+      };
+      await dbPut('gamePatches', reviewed);
+      setGamePatches((prev) => prev.map((p) => (p.id === reviewed.id ? reviewed : p)));
+    },
+    [gamePatches]
+  );
+
   const setActiveSensitivityProfile = useCallback(
     async (profileId: string) => {
       if (!activePlayer) return;
@@ -541,6 +656,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: `sen_opt_${Date.now()}`,
         name: `${rec.title} (${new Date().toLocaleDateString()})`,
         tag: rec.variant,
+        gameVersion: outdatedAudit.latestVersion,
         values: sanitizeSensitivityValues(rec.values, baseline.scaleMax),
         additionalSettings: {
           ...baseline.additionalSettings,
@@ -569,7 +685,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await setActiveSensitivityProfile(created.id);
       return created;
     },
-    [setActiveSensitivityProfile]
+    [setActiveSensitivityProfile, outdatedAudit.latestVersion]
   );
 
   const markProfileVerifiedByGameplay = useCallback(
@@ -578,6 +694,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!target) return;
       const verifiedProfile: SensitivityProfile = {
         ...target,
+        gameVersion: outdatedAudit.latestVersion,
         verifiedByGameplay: true,
         notes: `${target.notes}\n[VERIFIED]: ${evidenceNote}`,
         updatedAt: new Date().toISOString()
@@ -598,7 +715,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       setSensitivityHistory((prev) => [hist, ...prev]);
     },
-    [sensitivityProfiles]
+    [sensitivityProfiles, outdatedAudit.latestVersion]
   );
 
   const saveSensitivityChanges = useCallback(
@@ -746,6 +863,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         gameplayReports,
         simulationRuns,
         optimizationRuns,
+        weapons,
+        gamePatches,
+        outdatedAudit,
         activePlayer,
         activeDevice,
         activeSensitivityProfile,
@@ -767,6 +887,11 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         saveOptimizationRun,
         applyRecommendedProfile,
         markProfileVerifiedByGameplay,
+        saveWeaponRecord,
+        toggleArchiveWeapon,
+        verifyWeaponForLatestPatch,
+        logGamePatchUpdate,
+        markPatchReviewed,
         setActiveSensitivityProfile,
         saveSensitivityChanges,
         cloneSensitivityProfile,
