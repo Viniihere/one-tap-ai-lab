@@ -9,6 +9,7 @@ import { HudStudioPage } from './pages/HudStudioPage';
 import { PlayerIntelligencePage } from './pages/PlayerIntelligencePage';
 import { SensitivityManagerPage } from './pages/SensitivityManagerPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SimulatorPage } from './pages/SimulatorPage';
 import type { NavigationTab } from './types';
 
 const LabRouter: React.FC = () => {
@@ -37,9 +38,9 @@ const LabRouter: React.FC = () => {
       case 'player': return <PlayerIntelligencePage />;
       case 'hud': return <HudStudioPage />;
       case 'analyzer': return <GameplayAnalyzerPage />;
+      case 'simulator': return <SimulatorPage />;
       case 'optimizer': return <SensitivityManagerPage />;
       case 'settings': return <SettingsPage />;
-      case 'simulator':
       case 'weapons':
       case 'knowledge':
         return <EngineRoadmapPage tab={activeTab} />;

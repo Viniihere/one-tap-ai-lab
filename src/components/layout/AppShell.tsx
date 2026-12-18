@@ -19,8 +19,8 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'player', label: 'Player Intelligence', phase: 'P2', icon: <UserCheck className="h-4 w-4" /> },
   { id: 'hud', label: 'HUD Studio', phase: 'P2', icon: <Gamepad2 className="h-4 w-4" /> },
   { id: 'analyzer', label: 'Gameplay Analyzer', phase: 'P3', icon: <Video className="h-4 w-4" /> },
-  { id: 'optimizer', label: 'Sensitivity Optimizer', phase: 'P1', icon: <Sliders className="h-4 w-4" /> },
   { id: 'simulator', label: 'One-Tap Simulator', phase: 'P4', icon: <Crosshair className="h-4 w-4" /> },
+  { id: 'optimizer', label: 'Sensitivity Optimizer', phase: 'P1', icon: <Sliders className="h-4 w-4" /> },
   { id: 'weapons', label: 'Weapon Intelligence', phase: 'P6', icon: <Activity className="h-4 w-4" /> },
   { id: 'knowledge', label: 'Game Knowledge', phase: 'P6', icon: <BookOpen className="h-4 w-4" /> },
   { id: 'settings', label: 'Settings & Backup', phase: 'P1', icon: <Settings className="h-4 w-4" /> }
@@ -94,7 +94,7 @@ export const AppShell: React.FC<{
           <nav className="sticky top-20 space-y-1 rounded-xl border border-lab-border bg-lab-surface p-3">
             {NAV_ITEMS.map((item) => {
               const active = activeTab === item.id;
-              const isLive = item.phase === 'P1' || item.phase === 'P2' || item.phase === 'P3';
+              const isLive = item.phase === 'P1' || item.phase === 'P2' || item.phase === 'P3' || item.phase === 'P4';
               return (
                 <button
                   key={item.id}
@@ -131,7 +131,7 @@ export const AppShell: React.FC<{
               <div className="space-y-1">
                 {NAV_ITEMS.map((item) => {
                   const active = activeTab === item.id;
-                  const isLive = item.phase === 'P1' || item.phase === 'P2' || item.phase === 'P3';
+                  const isLive = item.phase === 'P1' || item.phase === 'P2' || item.phase === 'P3' || item.phase === 'P4';
                   return (
                     <button
                       key={item.id}
