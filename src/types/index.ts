@@ -123,6 +123,95 @@ export interface DeviceProfile {
   updatedAt: string;
 }
 
+export type TouchExerciseType =
+  | 'SHORT_VERTICAL'
+  | 'LONG_VERTICAL'
+  | 'HORIZONTAL'
+  | 'DIAGONAL_ONE_TAP';
+
+export interface TouchCalibrationTrial {
+  id: string;
+  exerciseType: TouchExerciseType;
+  finger: FingerId;
+  distancePx: number;
+  durationMs: number;
+  speedPxPerSec: number;
+  angleDeg: number;
+  straightnessRatio: number;
+  createdAt: string;
+}
+
+export interface TouchCalibrationSummary {
+  totalTrials: number;
+  avgShortDistancePx: number | null;
+  avgLongDistancePx: number | null;
+  avgVerticalSpeedPxPerSec: number | null;
+  avgHorizontalSpeedPxPerSec: number | null;
+  avgDiagonalSpeedPxPerSec: number | null;
+  thumbConsistencyPct: number | null;
+  indexConsistencyPct: number | null;
+  overallConsistencyPct: number | null;
+}
+
+export interface TouchCalibrationSession {
+  id: string;
+  playerId: string;
+  deviceId: string;
+  trials: TouchCalibrationTrial[];
+  summary: TouchCalibrationSummary;
+  createdAt: string;
+}
+
+export type HudControlType =
+  | 'FIRE'
+  | 'LEFT_FIRE'
+  | 'SCOPE'
+  | 'JOYSTICK'
+  | 'JUMP'
+  | 'CROUCH'
+  | 'PRONE'
+  | 'GLOO_WALL'
+  | 'WEAPON_SWITCH'
+  | 'PRIMARY_WEAPON'
+  | 'SECONDARY_WEAPON'
+  | 'MEDKIT'
+  | 'BACKPACK'
+  | 'SPRINT'
+  | 'RELOAD'
+  | 'GRENADE'
+  | 'CUSTOM';
+
+export interface HudButton {
+  id: string;
+  type: HudControlType;
+  label: string;
+  xPercent: number;
+  yPercent: number;
+  sizePercent: number;
+  opacityPercent: number;
+  assignedFinger: FingerId;
+  detectionSource: 'OCR_TEXT' | 'CV_HOTSPOT' | 'MANUAL';
+  confidence: number;
+}
+
+export interface HudOverlap {
+  aId: string;
+  bId: string;
+  overlapRatio: number;
+}
+
+export interface HudLayout {
+  id: string;
+  playerId: string;
+  name: string;
+  aspectRatioLabel: '20:9' | '16:9' | 'CUSTOM';
+  screenshotDataUrl: string | null;
+  buttons: HudButton[];
+  overlaps: HudOverlap[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FingerAssignment {
   finger: FingerId;
   actions: string[];
@@ -133,6 +222,12 @@ export interface MovementFingerprint {
   sampleCount: number;
   avgDragSpeedPxPerSec: number | null;
   typicalDragDistancePx: number | null;
+  shortSwipeAvgPx?: number | null;
+  longSwipeAvgPx?: number | null;
+  verticalSwipeSpeedPxPerSec?: number | null;
+  horizontalSwipeSpeedPxPerSec?: number | null;
+  diagonalSwipeSpeedPxPerSec?: number | null;
+  calibrationConsistencyPct?: number | null;
   aimStabilityScore: number | null;
   dominantAimIssue: string | null;
   preferredEngagementRange: 'Close' | 'Mid' | 'Long' | 'Mixed';
@@ -147,6 +242,7 @@ export interface PlayerProfile {
   playstyle: PlaystyleClaw;
   deviceId: string;
   activeSensitivityProfileId: string;
+  activeHudLayoutId?: string | null;
   preferredNetworkMs: { min: number; max: number };
   goals: string[];
   fingerMapping: FingerAssignment[];
@@ -169,4 +265,6 @@ export interface LabExportBundle {
   devices: DeviceProfile[];
   sensitivityProfiles: SensitivityProfile[];
   sensitivityHistory: SensitivityHistoryEntry[];
+  touchCalibrations?: TouchCalibrationSession[];
+  hudLayouts?: HudLayout[];
 }

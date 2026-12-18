@@ -27,6 +27,7 @@ export function buildInitialSeed(): SeedBundle {
     playstyle: '4-finger-claw',
     deviceId: device.id,
     activeSensitivityProfileId: currentSensiId,
+    activeHudLayoutId: null,
     preferredNetworkMs: { min: 50, max: 75 },
     goals: [
       'Fast one-tap headshots',
@@ -59,6 +60,12 @@ export function buildInitialSeed(): SeedBundle {
       sampleCount: 0,
       avgDragSpeedPxPerSec: null,
       typicalDragDistancePx: null,
+      shortSwipeAvgPx: null,
+      longSwipeAvgPx: null,
+      verticalSwipeSpeedPxPerSec: null,
+      horizontalSwipeSpeedPxPerSec: null,
+      diagonalSwipeSpeedPxPerSec: null,
+      calibrationConsistencyPct: null,
       aimStabilityScore: null,
       dominantAimIssue: null,
       preferredEngagementRange: 'Mixed',
@@ -99,7 +106,7 @@ export function buildInitialSeed(): SeedBundle {
     dpiSmallestWidth: null,
     dpiNotes: 'Stock Android display density — verify Developer Options > Smallest Width manually.',
     verifiedByGameplay: false,
-    notes: 'Initial baseline for Nothing Phone (2) 120Hz / 240Hz touch sampling. Pending Phase 2–3 evidence.',
+    notes: 'Initial baseline for Nothing Phone (2) 120Hz / 240Hz touch sampling. Ready for Phase 2 calibration.',
     createdAt: now,
     updatedAt: now
   };

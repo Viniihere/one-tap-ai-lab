@@ -1,21 +1,25 @@
 import type {
   AppPreferences,
   DeviceProfile,
+  HudLayout,
   LabExportBundle,
   PlayerProfile,
   SensitivityHistoryEntry,
-  SensitivityProfile
+  SensitivityProfile,
+  TouchCalibrationSession
 } from '../types';
 
 const DB_NAME = 'OneTapAiLabDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const PREFS_KEY = 'one_tap_ai_lab_prefs_v1';
 
 export type StoreName =
   | 'players'
   | 'devices'
   | 'sensitivityProfiles'
-  | 'sensitivityHistory';
+  | 'sensitivityHistory'
+  | 'touchCalibrations'
+  | 'hudLayouts';
 
 function openLabDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -34,6 +38,14 @@ function openLabDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('sensitivityHistory')) {
         const store = db.createObjectStore('sensitivityHistory', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('touchCalibrations')) {
+        const store = db.createObjectStore('touchCalibrations', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('hudLayouts')) {
+        const store = db.createObjectStore('hudLayouts', { keyPath: 'id' });
         store.createIndex('by_player', 'playerId', { unique: false });
       }
     };
@@ -74,7 +86,14 @@ export async function dbDelete(storeName: StoreName, id: string): Promise<void> 
 
 export async function dbClearAll(): Promise<void> {
   const db = await openLabDb();
-  const stores: StoreName[] = ['players', 'devices', 'sensitivityProfiles', 'sensitivityHistory'];
+  const stores: StoreName[] = [
+    'players',
+    'devices',
+    'sensitivityProfiles',
+    'sensitivityHistory',
+    'touchCalibrations',
+    'hudLayouts'
+  ];
   return new Promise((resolve, reject) => {
     const tx = db.transaction(stores, 'readwrite');
     for (const s of stores) tx.objectStore(s).clear();
@@ -97,25 +116,30 @@ export function savePreferences(prefs: AppPreferences): void {
 }
 
 export async function exportAllLabData(): Promise<LabExportBundle> {
-  const [players, devices, sensitivityProfiles, sensitivityHistory] = await Promise.all([
-    dbGetAll<PlayerProfile>('players'),
-    dbGetAll<DeviceProfile>('devices'),
-    dbGetAll<SensitivityProfile>('sensitivityProfiles'),
-    dbGetAll<SensitivityHistoryEntry>('sensitivityHistory')
-  ]);
+  const [players, devices, sensitivityProfiles, sensitivityHistory, touchCalibrations, hudLayouts] =
+    await Promise.all([
+      dbGetAll<PlayerProfile>('players'),
+      dbGetAll<DeviceProfile>('devices'),
+      dbGetAll<SensitivityProfile>('sensitivityProfiles'),
+      dbGetAll<SensitivityHistoryEntry>('sensitivityHistory'),
+      dbGetAll<TouchCalibrationSession>('touchCalibrations'),
+      dbGetAll<HudLayout>('hudLayouts')
+    ]);
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: new Date().toISOString(),
     appName: 'ONE TAP AI LAB',
     players,
     devices,
     sensitivityProfiles,
-    sensitivityHistory
+    sensitivityHistory,
+    touchCalibrations,
+    hudLayouts
   };
 }
 
 export async function importLabBundle(bundle: LabExportBundle): Promise<void> {
-  if (bundle.appName !== 'ONE TAP AI LAB' || bundle.schemaVersion !== 1) {
+  if (bundle.appName !== 'ONE TAP AI LAB' || (bundle.schemaVersion !== 1 && bundle.schemaVersion !== 2)) {
     throw new Error('Incompatible backup file format or schema version.');
   }
   await dbClearAll();
@@ -123,6 +147,12 @@ export async function importLabBundle(bundle: LabExportBundle): Promise<void> {
   for (const p of bundle.players) await dbPut('players', p);
   for (const sp of bundle.sensitivityProfiles) await dbPut('sensitivityProfiles', sp);
   for (const sh of bundle.sensitivityHistory) await dbPut('sensitivityHistory', sh);
+  if (bundle.touchCalibrations) {
+    for (const tc of bundle.touchCalibrations) await dbPut('touchCalibrations', tc);
+  }
+  if (bundle.hudLayouts) {
+    for (const hl of bundle.hudLayouts) await dbPut('hudLayouts', hl);
+  }
 }
 
 export async function getStorageQuotaEstimate(): Promise<{
