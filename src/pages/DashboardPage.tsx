@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  CheckCircle2,
   Cpu,
   Crosshair,
   Gamepad2,
@@ -10,6 +11,7 @@ import {
   Shield,
   Sliders,
   Smartphone,
+  Sparkles,
   Video
 } from 'lucide-react';
 import { MetricCard } from '../components/common/MetricCard';
@@ -26,6 +28,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
     activeHudLayout,
     gameplayReports,
     simulationRuns,
+    optimizationRuns,
     sensitivityHistory,
     createPlayerProfile
   } = useLabStore();
@@ -51,8 +54,10 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
   const playerHistoryCount = sensitivityHistory.filter((h) => h.playerId === activePlayer.id).length;
   const playerReports = gameplayReports.filter((r) => r.playerId === activePlayer.id);
   const playerRuns = simulationRuns.filter((r) => r.playerId === activePlayer.id);
+  const playerOpts = optimizationRuns.filter((o) => o.playerId === activePlayer.id);
   const latestReport = playerReports[0] ?? null;
   const latestRun = playerRuns[0] ?? null;
+  const latestOpt = playerOpts[0] ?? null;
   const fp = activePlayer.movementFingerprint;
 
   return (
@@ -61,7 +66,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded bg-lab-red/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-lab-red">
-              PHASE 4 LIVE • 3D ONE-TAP SIMULATOR
+              PHASE 5 LIVE • SENSITIVITY OPTIMIZER
             </span>
             <span className="rounded bg-lab-cyan/10 px-2 py-0.5 font-mono text-[11px] text-lab-cyan">
               {activePlayer.game} • {activePlayer.gameVersion}
@@ -138,7 +143,11 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
         <MetricCard
           title="General / Red Dot"
           value={`${activeSensitivityProfile.values.general} / ${activeSensitivityProfile.values.redDot}`}
-          subtitle={`Scale 0–${activeSensitivityProfile.scaleMax} • Fire Btn ${activeSensitivityProfile.additionalSettings.fireButtonSizePercent}%`}
+          subtitle={
+            activeSensitivityProfile.verifiedByGameplay
+              ? 'Gameplay Verified ✓'
+              : `Unverified • ${playerHistoryCount} snapshots`
+          }
           accent="red"
           icon={<Sliders className="h-4 w-4" />}
         />
@@ -153,27 +162,29 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
           icon={<Crosshair className="h-4 w-4" />}
         />
         <MetricCard
-          title="Latest 3D Sim / Clip"
+          title="Optimization / Sim"
           value={
-            latestRun
-              ? `${latestRun.metrics.headAlignmentPct}% Head`
-              : latestReport
-                ? `${latestReport.metrics.headshotRatePct ?? 0}% HS`
-                : `${playerHistoryCount} revs`
+            latestOpt
+              ? `${latestOpt.recommendations[0].simBenchmarkSummary.candidateHeadAlignPct}% Align`
+              : latestRun
+                ? `${latestRun.metrics.headAlignmentPct}% Head`
+                : latestReport
+                  ? `${latestReport.metrics.headshotRatePct ?? 0}% HS`
+                  : 'Ready'
           }
           subtitle={
-            latestRun
-              ? `${latestRun.weaponName} • ${latestRun.scenario.network.latencyMs}ms • ${latestRun.metrics.avgAcquisitionMs}ms`
+            latestOpt
+              ? `${latestOpt.recommendations.length} profiles generated`
               : activeHudLayout
                 ? `${activeHudLayout.buttons.length} HUD buttons mapped`
-                : 'Test in One-Tap Simulator'
+                : 'Run Sensitivity Optimizer'
           }
           icon={<Gauge className="h-4 w-4" />}
         />
       </div>
 
       {/* Quick Action Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <button
           type="button"
           onClick={() => onNavigate('device')}
@@ -183,8 +194,8 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
             <Smartphone className="h-4 w-4" />
             <ArrowRight className="h-4 w-4" />
           </div>
-          <div className="mt-2 text-sm font-semibold text-white">1. Touch Calibration</div>
-          <div className="mt-0.5 text-xs text-lab-muted">Swipe with thumb & index finger</div>
+          <div className="mt-2 text-sm font-semibold text-white">1. Calibration</div>
+          <div className="mt-0.5 text-xs text-lab-muted">Touch swipe speed</div>
         </button>
 
         <button
@@ -197,7 +208,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
             <ArrowRight className="h-4 w-4" />
           </div>
           <div className="mt-2 text-sm font-semibold text-white">2. HUD Studio</div>
-          <div className="mt-0.5 text-xs text-lab-muted">Upload screenshot & map buttons</div>
+          <div className="mt-0.5 text-xs text-lab-muted">OCR & 4-finger layout</div>
         </button>
 
         <button
@@ -209,8 +220,8 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
             <Video className="h-4 w-4" />
             <ArrowRight className="h-4 w-4" />
           </div>
-          <div className="mt-2 text-sm font-semibold text-white">3. Gameplay Analyzer</div>
-          <div className="mt-0.5 text-xs text-lab-muted">Upload MP4/MOV & inspect drags</div>
+          <div className="mt-2 text-sm font-semibold text-white">3. Video CV</div>
+          <div className="mt-0.5 text-xs text-lab-muted">Analyze MP4/MOV clips</div>
         </button>
 
         <button
@@ -222,8 +233,21 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
             <Crosshair className="h-4 w-4" />
             <ArrowRight className="h-4 w-4" />
           </div>
-          <div className="mt-2 text-sm font-semibold text-white">4. 3D One-Tap Lab</div>
-          <div className="mt-0.5 text-xs text-lab-muted">Three.js targets & 50–75ms ping</div>
+          <div className="mt-2 text-sm font-semibold text-white">4. 3D Lab</div>
+          <div className="mt-0.5 text-xs text-lab-muted">Three.js & 50–75ms sim</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('optimizer')}
+          className="rounded-xl border border-lab-cyan/40 bg-lab-cyan/10 p-4 text-left hover:bg-lab-cyan/15"
+        >
+          <div className="flex items-center justify-between text-lab-cyan">
+            <Sparkles className="h-4 w-4" />
+            <ArrowRight className="h-4 w-4" />
+          </div>
+          <div className="mt-2 text-sm font-semibold text-white">5. Optimizer</div>
+          <div className="mt-0.5 text-xs text-zinc-300">3 Profiles & Verify</div>
         </button>
       </div>
 
@@ -239,7 +263,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
               onClick={() => onNavigate('optimizer')}
               className="inline-flex items-center gap-1 font-mono text-xs text-lab-cyan hover:underline"
             >
-              Manage & Edit <ArrowRight className="h-3.5 w-3.5" />
+              Optimize <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -257,11 +281,16 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
               </div>
             ))}
           </div>
-          {!activeSensitivityProfile.verifiedByGameplay && (
+          {activeSensitivityProfile.verifiedByGameplay ? (
+            <div className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>Verified with real before/after gameplay comparison.</span>
+            </div>
+          ) : (
             <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <span>
-                Starting baseline only—Phase 5 Optimizer will compare candidate configs inside the 3D Lab and verify against real clips.
+                Not yet verified by before/after gameplay clips — test recommendations in Training Grounds and verify in Sensitivity Optimizer.
               </span>
             </div>
           )}
@@ -270,47 +299,36 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
         <div className="rounded-2xl border border-lab-border bg-lab-surface p-5">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-white">Latest Gameplay & Sim Evidence</h2>
+              <h2 className="text-base font-semibold text-white">Latest Optimization & Evidence</h2>
               <p className="text-xs text-lab-muted">
-                {latestRun
-                  ? `Sim: ${latestRun.weaponName} (${latestRun.sensitivityProfileName})`
-                  : latestReport
-                    ? `Clip: ${latestReport.weaponName}`
-                    : 'No clip or simulation run saved yet'}
+                {latestOpt ? `Diagnosed: ${latestOpt.diagnosedProblem}` : 'No optimization run yet'}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('simulator')}
+              onClick={() => onNavigate('optimizer')}
               className="inline-flex items-center gap-1 font-mono text-xs text-lab-cyan hover:underline"
             >
-              Open 3D Lab <ArrowRight className="h-3.5 w-3.5" />
+              Open Lab <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
-          {latestRun ? (
+          {latestOpt ? (
             <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
-              <div className="rounded-lg border border-lab-border bg-lab-card p-2.5">
-                <div className="text-[10px] text-lab-muted">Head Align</div>
-                <div className="font-mono text-base font-bold text-emerald-400">
-                  {latestRun.metrics.headAlignmentPct}%
+              {latestOpt.recommendations.map((rec) => (
+                <div key={rec.variant} className="rounded-lg border border-lab-border bg-lab-card p-2.5">
+                  <div className="font-mono text-[10px] text-lab-red">{rec.title}</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-white">
+                    {rec.values.general}/{rec.values.redDot}
+                  </div>
+                  <div className="text-[10px] text-emerald-400">
+                    {rec.simBenchmarkSummary.candidateHeadAlignPct}% Align
+                  </div>
                 </div>
-              </div>
-              <div className="rounded-lg border border-lab-border bg-lab-card p-2.5">
-                <div className="text-[10px] text-lab-muted">Overshoot</div>
-                <div className="font-mono text-base font-bold text-lab-red">
-                  {latestRun.metrics.avgOvershootDeg}°
-                </div>
-              </div>
-              <div className="rounded-lg border border-lab-border bg-lab-card p-2.5">
-                <div className="text-[10px] text-lab-muted">Consistency</div>
-                <div className="font-mono text-base font-bold text-lab-cyan">
-                  {latestRun.metrics.consistencyAcrossTrialsPct}%
-                </div>
-              </div>
+              ))}
             </div>
           ) : (
             <p className="mt-4 text-xs text-lab-muted">
-              Open One-Tap Simulator to test your Movement Fingerprint on 3D moving targets at 50–75 ms simulated ping!
+              Open Sensitivity Optimizer and tap Run Optimization on Baseline to generate your Balanced, Fast, and Precision One-Tap profiles!
             </p>
           )}
         </div>
@@ -326,7 +344,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
         <div className="mt-3 flex items-center gap-2 text-xs text-lab-muted">
           <Shield className="h-3.5 w-3.5 text-lab-cyan" />
           <span>
-            Zero paid APIs active. Simulator runs independently in Three.js and never touches Free Fire MAX files.
+            Zero paid APIs active. All recommendations must be applied manually inside Free Fire MAX.
           </span>
         </div>
       </div>
