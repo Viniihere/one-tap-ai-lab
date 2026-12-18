@@ -212,6 +212,85 @@ export interface HudLayout {
   updatedAt: string;
 }
 
+export type ShotOutcome =
+  | 'HEADSHOT'
+  | 'BODY_SHOT'
+  | 'OVERSHOOT'
+  | 'UNDERSHOOT'
+  | 'MISS_RECOIL'
+  | 'UNCLASSIFIED';
+
+export interface AimTrajectorySample {
+  timestampSec: number;
+  estDragDx: number;
+  estDragDy: number;
+  estDragSpeed: number;
+  estStability: number;
+  flashScore: number;
+  redHitScore: number;
+  bodyHitScore: number;
+  movementActivity: number;
+}
+
+export interface ShotEvent {
+  id: string;
+  timestampSec: number;
+  outcome: ShotOutcome;
+  source: 'CV_ESTIMATED' | 'USER_ANNOTATED';
+  estDragDirection: 'VERTICAL' | 'DIAGONAL' | 'HORIZONTAL' | 'MINIMAL';
+  estPreFireDragPx: number;
+  estPostFireOvershootPx: number;
+  estPreFireDurationMs: number;
+  movingWhileShooting: boolean;
+  confidence: number;
+  note: string;
+  annotatedFrameDataUrl: string | null;
+}
+
+export interface GameplayIssueDiagnosis {
+  id: string;
+  issue: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  evidence: string;
+  recommendationHint: string;
+}
+
+export interface GameplayAnalysisReport {
+  id: string;
+  playerId: string;
+  fileName: string;
+  fileSizeMb: number;
+  videoWidth: number;
+  videoHeight: number;
+  durationSec: number;
+  analyzedWindowSec: { start: number; end: number };
+  sampleFps: number;
+  weaponName: string;
+  gameMode: string;
+  sensitivitySnapshot: SensitivityValues;
+  sensitivityProfileId: string | null;
+  notes: string;
+  cvBackendLabel: string;
+  samples: AimTrajectorySample[];
+  shots: ShotEvent[];
+  metrics: {
+    totalShots: number;
+    headshotCount: number;
+    bodyShotCount: number;
+    overshootCount: number;
+    undershootCount: number;
+    headshotRatePct: number | null;
+    bodyShotRatePct: number | null;
+    avgEstDragSpeed: number;
+    avgEstDragDistance: number;
+    aimStabilityScore: number;
+    movingShotPct: number;
+  };
+  diagnoses: GameplayIssueDiagnosis[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FingerAssignment {
   finger: FingerId;
   actions: string[];
@@ -267,4 +346,5 @@ export interface LabExportBundle {
   sensitivityHistory: SensitivityHistoryEntry[];
   touchCalibrations?: TouchCalibrationSession[];
   hudLayouts?: HudLayout[];
+  gameplayReports?: GameplayAnalysisReport[];
 }
