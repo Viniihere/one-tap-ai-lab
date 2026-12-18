@@ -291,6 +291,100 @@ export interface GameplayAnalysisReport {
   updatedAt: string;
 }
 
+export type WeaponCategory =
+  | 'Assault Rifle'
+  | 'SMG'
+  | 'Shotgun'
+  | 'Sniper'
+  | 'Marksman Rifle'
+  | 'Pistol'
+  | 'LMG'
+  | 'Melee';
+
+export interface SimWeaponSpec {
+  id: string;
+  name: string;
+  category: WeaponCategory;
+  effectiveRange: 'Close' | 'Mid' | 'Long';
+  firingCharacteristic: string;
+  recoilBehavior: string;
+  recoilKickFactor: number;
+  spreadAngleDeg: number;
+  recommendedScopeKey: keyof SensitivityValues;
+  scopeCompatibility: string[];
+  aimingStyle: string;
+  gameVersion: string;
+  dataSource: string;
+  confidenceLevel: 'QUALITATIVE_APPROXIMATION' | 'PUBLIC_VERIFIED';
+  isApproximation: boolean;
+}
+
+export type TargetMovementMode =
+  | 'STATIONARY'
+  | 'STRAFE_LEFT_RIGHT'
+  | 'APPROACH_RETREAT'
+  | 'ELEVATION_JUMP_CROUCH'
+  | 'MIXED_COMBAT';
+
+export type SimDistanceBand = 'Close' | 'Mid' | 'Long' | 'Mixed';
+
+export interface NetworkSimConfig {
+  latencyMs: number;
+  jitterMs: number;
+  packetLossPct: number;
+}
+
+export interface SimScenarioConfig {
+  seed: number;
+  targetCount: number;
+  targetSpeedMultiplier: number;
+  distanceBand: SimDistanceBand;
+  movementMode: TargetMovementMode;
+  playerMoving: boolean;
+  network: NetworkSimConfig;
+}
+
+export interface SimulationTrialMetric {
+  trialIndex: number;
+  acquisitionTimeMs: number;
+  aimDeviationDeg: number;
+  overshootDeg: number;
+  undershootDeg: number;
+  correctionCount: number;
+  headAligned: boolean;
+  firstShotHit: boolean;
+  droppedByPacketLoss: boolean;
+  effectivePingMs: number;
+}
+
+export interface SimulationRun {
+  id: string;
+  playerId: string;
+  mode: 'FINGERPRINT_REPLAY' | 'MANUAL_LIVE_PLAY';
+  weaponId: string;
+  weaponName: string;
+  sensitivityProfileId: string;
+  sensitivityProfileName: string;
+  sensitivitySnapshot: SensitivityValues;
+  movementReferenceLabel: string;
+  usedRealPlayerData: boolean;
+  scenario: SimScenarioConfig;
+  trials: SimulationTrialMetric[];
+  metrics: {
+    avgAcquisitionMs: number;
+    avgAimDeviationDeg: number;
+    avgOvershootDeg: number;
+    avgUndershootDeg: number;
+    firstShotAccuracyPct: number;
+    headAlignmentPct: number;
+    avgCorrectionFrequency: number;
+    movementStabilityScore: number;
+    latencyAdjustedAccuracyPct: number;
+    consistencyAcrossTrialsPct: number;
+  };
+  createdAt: string;
+}
+
 export interface FingerAssignment {
   finger: FingerId;
   actions: string[];
@@ -347,4 +441,5 @@ export interface LabExportBundle {
   touchCalibrations?: TouchCalibrationSession[];
   hudLayouts?: HudLayout[];
   gameplayReports?: GameplayAnalysisReport[];
+  simulationRuns?: SimulationRun[];
 }
