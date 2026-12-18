@@ -1,0 +1,1274 @@
+<<<FILE:package.json>>>
+{
+  "name": "one-tap-ai-lab",
+  "version": "0.1.0-phase1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.5",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^10.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}
+<<<FILE:tsconfig.json>>>
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"]
+}
+<<<FILE:vite.config.ts>>>
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  build: {
+    target: 'es2022',
+    sourcemap: false
+  }
+});
+<<<FILE:tailwind.config.js>>>
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        lab: {
+          bg: '#07080b',
+          surface: '#0f1218',
+          card: '#141821',
+          border: '#232938',
+          red: '#ff2a4b',
+          redDim: '#9e1930',
+          cyan: '#00e5ff',
+          muted: '#8d96ab'
+        }
+      },
+      fontFamily: {
+        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+      }
+    }
+  },
+  plugins: []
+};
+<<<FILE:postcss.config.js>>>
+export default {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {}
+  }
+};
+<<<FILE:public/icon.svg>>>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#07080b"/>
+  <circle cx="64" cy="64" r="38" fill="none" stroke="#ff2a4b" stroke-width="6"/>
+  <circle cx="64" cy="64" r="8" fill="#00e5ff"/>
+  <path d="M64 14v18M64 96v18M14 64h18M96 64h18" stroke="#ff2a4b" stroke-width="6" stroke-linecap="round"/>
+</svg>
+<<<FILE:public/manifest.webmanifest>>>
+{
+  "name": "ONE TAP AI LAB",
+  "short_name": "OneTapLab",
+  "description": "Zero-cost Free Fire MAX local sensitivity optimization and virtual one-tap testing lab.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07080b",
+  "theme_color": "#07080b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
+<<<FILE:index.html>>>
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#07080b" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>ONE TAP AI LAB — Free Fire MAX Lab</title>
+  </head>
+  <body class="bg-lab-bg text-white antialiased selection:bg-lab-red/30 selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+<<<FILE:src/styles/index.css>>>
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  body {
+    background-color: #07080b;
+    color: #f8fafc;
+  }
+  input[type="range"] {
+    accent-color: #ff2a4b;
+  }
+}
+
+.lab-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(35, 41, 56, 0.25) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(35, 41, 56, 0.25) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+<<<FILE:src/types/index.ts>>>
+export type DataProvenance =
+  | 'BROWSER_MEASURED'
+  | 'VERIFIED_SPEC'
+  | 'USER_ENTERED'
+  | 'ESTIMATED'
+  | 'UNKNOWN';
+
+export type NavigationTab =
+  | 'dashboard'
+  | 'device'
+  | 'player'
+  | 'hud'
+  | 'analyzer'
+  | 'simulator'
+  | 'optimizer'
+  | 'weapons'
+  | 'knowledge'
+  | 'settings';
+
+export type PlaystyleClaw = '2-finger' | '3-finger' | '4-finger-claw' | '5-finger-claw';
+
+export type FingerId =
+  | 'LEFT_THUMB'
+  | 'LEFT_INDEX'
+  | 'LEFT_MIDDLE'
+  | 'RIGHT_THUMB'
+  | 'RIGHT_INDEX';
+
+export interface SensitivityValues {
+  general: number;
+  redDot: number;
+  scope2x: number;
+  scope4x: number;
+  sniperScope: number;
+  freeLook: number;
+}
+
+export interface AdditionalGameSettings {
+  aimPrecision: 'Default' | 'Precise on Scope' | 'Full Control';
+  leftFireButton: 'Always' | 'Scope Only';
+  holdFireToScope: boolean;
+  quickWeaponSwitch: boolean;
+  quickReload: boolean;
+  glooWallSmartThrow: boolean;
+  fireButtonSizePercent: number;
+  graphicsQuality: 'Smooth' | 'Standard' | 'Ultra' | 'Max';
+  fpsSetting: 'Normal' | 'High';
+  highResEnabled: boolean;
+  shadowEnabled: boolean;
+}
+
+export interface SensitivityProfile {
+  id: string;
+  playerId: string;
+  name: string;
+  tag: 'CURRENT' | 'BALANCED_ONE_TAP' | 'FAST_ONE_TAP' | 'PRECISION_ONE_TAP' | 'CUSTOM';
+  gameVersion: string;
+  scaleMax: 200 | 100;
+  values: SensitivityValues;
+  additionalSettings: AdditionalGameSettings;
+  dpiSmallestWidth: number | null;
+  dpiNotes: string;
+  verifiedByGameplay: boolean;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SensitivityHistoryEntry {
+  id: string;
+  playerId: string;
+  profileId: string;
+  profileName: string;
+  previousValues: SensitivityValues | null;
+  newValues: SensitivityValues;
+  previousFireButtonSize: number | null;
+  newFireButtonSize: number;
+  reason: string;
+  evidenceSummary: string;
+  changeType: 'CREATED' | 'MANUAL_EDIT' | 'ROLLBACK' | 'OPTIMIZER_CANDIDATE';
+  createdAt: string;
+}
+
+export interface DeviceHardwareField<T> {
+  value: T;
+  provenance: DataProvenance;
+}
+
+export interface BrowserProbeSnapshot {
+  capturedAt: string;
+  viewportWidthCss: number;
+  viewportHeightCss: number;
+  screenWidthCss: number;
+  screenHeightCss: number;
+  devicePixelRatio: number;
+  estimatedRefreshRateHz: number | null;
+  frameJitterMs: number | null;
+  hardwareConcurrency: number | null;
+  deviceMemoryGb: number | null;
+  maxTouchPoints: number;
+  userAgentSummary: string;
+}
+
+export interface DeviceProfile {
+  id: string;
+  label: string;
+  brand: string;
+  model: string;
+  ramGb: DeviceHardwareField<number>;
+  storageGb: DeviceHardwareField<number>;
+  chipset: DeviceHardwareField<string>;
+  displaySizeInches: DeviceHardwareField<number | null>;
+  resolutionWidthPx: DeviceHardwareField<number | null>;
+  resolutionHeightPx: DeviceHardwareField<number | null>;
+  refreshRateHz: DeviceHardwareField<number | null>;
+  touchSamplingHz: DeviceHardwareField<number | null>;
+  androidVersion: DeviceHardwareField<string>;
+  osSkin: DeviceHardwareField<string>;
+  smallestWidthDpi: DeviceHardwareField<number | null>;
+  thermalProfile: DeviceHardwareField<string>;
+  browserSnapshot: BrowserProbeSnapshot | null;
+  confidenceScore: number;
+  updatedAt: string;
+}
+
+export interface FingerAssignment {
+  finger: FingerId;
+  actions: string[];
+}
+
+export interface MovementFingerprint {
+  status: 'UNMEASURED' | 'CALIBRATING' | 'ACTIVE';
+  sampleCount: number;
+  avgDragSpeedPxPerSec: number | null;
+  typicalDragDistancePx: number | null;
+  aimStabilityScore: number | null;
+  dominantAimIssue: string | null;
+  preferredEngagementRange: 'Close' | 'Mid' | 'Long' | 'Mixed';
+  updatedAt: string | null;
+}
+
+export interface PlayerProfile {
+  id: string;
+  callsign: string;
+  game: 'Free Fire MAX';
+  gameVersion: string;
+  playstyle: PlaystyleClaw;
+  deviceId: string;
+  activeSensitivityProfileId: string;
+  preferredNetworkMs: { min: number; max: number };
+  goals: string[];
+  fingerMapping: FingerAssignment[];
+  movementFingerprint: MovementFingerprint;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppPreferences {
+  freeModeLocked: boolean;
+  paidIntegrationsEnabled: false;
+  activePlayerId: string;
+}
+
+export interface LabExportBundle {
+  schemaVersion: number;
+  exportedAt: string;
+  appName: 'ONE TAP AI LAB';
+  players: PlayerProfile[];
+  devices: DeviceProfile[];
+  sensitivityProfiles: SensitivityProfile[];
+  sensitivityHistory: SensitivityHistoryEntry[];
+}
+<<<FILE:src/database/indexedDb.ts>>>
+import type {
+  AppPreferences,
+  DeviceProfile,
+  LabExportBundle,
+  PlayerProfile,
+  SensitivityHistoryEntry,
+  SensitivityProfile
+} from '../types';
+
+const DB_NAME = 'OneTapAiLabDB';
+const DB_VERSION = 1;
+const PREFS_KEY = 'one_tap_ai_lab_prefs_v1';
+
+export type StoreName =
+  | 'players'
+  | 'devices'
+  | 'sensitivityProfiles'
+  | 'sensitivityHistory';
+
+function openLabDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('players')) {
+        db.createObjectStore('players', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('devices')) {
+        db.createObjectStore('devices', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('sensitivityProfiles')) {
+        const store = db.createObjectStore('sensitivityProfiles', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('sensitivityHistory')) {
+        const store = db.createObjectStore('sensitivityHistory', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Failed to open IndexedDB'));
+  });
+}
+
+export async function dbGetAll<T>(storeName: StoreName): Promise<T[]> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAll();
+    req.onsuccess = () => resolve((req.result as T[]) ?? []);
+    req.onerror = () => reject(req.error ?? new Error(`Read failed for ${storeName}`));
+  });
+}
+
+export async function dbPut<T>(storeName: StoreName, record: T): Promise<void> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Write failed for ${storeName}`));
+  });
+}
+
+export async function dbDelete(storeName: StoreName, id: string): Promise<void> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Delete failed for ${storeName}`));
+  });
+}
+
+export async function dbClearAll(): Promise<void> {
+  const db = await openLabDb();
+  const stores: StoreName[] = ['players', 'devices', 'sensitivityProfiles', 'sensitivityHistory'];
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, 'readwrite');
+    for (const s of stores) tx.objectStore(s).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed clearing IndexedDB'));
+  });
+}
+
+export function loadPreferences(): AppPreferences | null {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    return raw ? (JSON.parse(raw) as AppPreferences) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePreferences(prefs: AppPreferences): void {
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+}
+
+export async function exportAllLabData(): Promise<LabExportBundle> {
+  const [players, devices, sensitivityProfiles, sensitivityHistory] = await Promise.all([
+    dbGetAll<PlayerProfile>('players'),
+    dbGetAll<DeviceProfile>('devices'),
+    dbGetAll<SensitivityProfile>('sensitivityProfiles'),
+    dbGetAll<SensitivityHistoryEntry>('sensitivityHistory')
+  ]);
+  return {
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    appName: 'ONE TAP AI LAB',
+    players,
+    devices,
+    sensitivityProfiles,
+    sensitivityHistory
+  };
+}
+
+export async function importLabBundle(bundle: LabExportBundle): Promise<void> {
+  if (bundle.appName !== 'ONE TAP AI LAB' || bundle.schemaVersion !== 1) {
+    throw new Error('Incompatible backup file format or schema version.');
+  }
+  await dbClearAll();
+  for (const d of bundle.devices) await dbPut('devices', d);
+  for (const p of bundle.players) await dbPut('players', p);
+  for (const sp of bundle.sensitivityProfiles) await dbPut('sensitivityProfiles', sp);
+  for (const sh of bundle.sensitivityHistory) await dbPut('sensitivityHistory', sh);
+}
+
+export async function getStorageQuotaEstimate(): Promise<{
+  supported: boolean;
+  usageBytes: number;
+  quotaBytes: number;
+}> {
+  if (!navigator.storage || !navigator.storage.estimate) {
+    return { supported: false, usageBytes: 0, quotaBytes: 0 };
+  }
+  const est = await navigator.storage.estimate();
+  return {
+    supported: true,
+    usageBytes: est.usage ?? 0,
+    quotaBytes: est.quota ?? 0
+  };
+}
+<<<FILE:src/engines/deviceIntelligence/presets.ts>>>
+import type { DeviceProfile } from '../../types';
+
+export function calculateDeviceConfidence(device: Omit<DeviceProfile, 'confidenceScore'>): number {
+  const fields = [
+    device.ramGb,
+    device.storageGb,
+    device.chipset,
+    device.displaySizeInches,
+    device.resolutionWidthPx,
+    device.refreshRateHz,
+    device.touchSamplingHz,
+    device.androidVersion,
+    device.smallestWidthDpi,
+    device.thermalProfile
+  ];
+  let score = 0;
+  for (const f of fields) {
+    if (f.provenance === 'VERIFIED_SPEC' || f.provenance === 'BROWSER_MEASURED') score += 10;
+    else if (f.provenance === 'USER_ENTERED') score += 8;
+    else if (f.provenance === 'ESTIMATED') score += 5;
+  }
+  return Math.min(100, score);
+}
+
+export function createNothingPhone2Device(id = 'device_nothing_phone_2'): DeviceProfile {
+  const now = new Date().toISOString();
+  const base: Omit<DeviceProfile, 'confidenceScore'> = {
+    id,
+    label: 'Nothing Phone (2) — 12GB / 256GB',
+    brand: 'Nothing',
+    model: 'Phone (2) (A065)',
+    ramGb: { value: 12, provenance: 'VERIFIED_SPEC' },
+    storageGb: { value: 256, provenance: 'VERIFIED_SPEC' },
+    chipset: { value: 'Qualcomm Snapdragon 8+ Gen 1 (Adreno 730)', provenance: 'VERIFIED_SPEC' },
+    displaySizeInches: { value: 6.7, provenance: 'VERIFIED_SPEC' },
+    resolutionWidthPx: { value: 1080, provenance: 'VERIFIED_SPEC' },
+    resolutionHeightPx: { value: 2412, provenance: 'VERIFIED_SPEC' },
+    refreshRateHz: { value: 120, provenance: 'VERIFIED_SPEC' },
+    touchSamplingHz: { value: 240, provenance: 'VERIFIED_SPEC' },
+    androidVersion: { value: 'Android 16 (Updatable from Android 13)', provenance: 'VERIFIED_SPEC' },
+    osSkin: { value: 'Nothing OS 4.0', provenance: 'VERIFIED_SPEC' },
+    smallestWidthDpi: { value: null, provenance: 'UNKNOWN' },
+    thermalProfile: { value: 'Verify sustained 90/120fps thermal pacing manually', provenance: 'ESTIMATED' },
+    browserSnapshot: null,
+    updatedAt: now
+  };
+  return { ...base, confidenceScore: calculateDeviceConfidence(base) };
+}
+
+export function createGenericDevice(id: string, label: string, brand: string, model: string): DeviceProfile {
+  const now = new Date().toISOString();
+  const base: Omit<DeviceProfile, 'confidenceScore'> = {
+    id,
+    label,
+    brand,
+    model,
+    ramGb: { value: 8, provenance: 'USER_ENTERED' },
+    storageGb: { value: 128, provenance: 'USER_ENTERED' },
+    chipset: { value: 'Unknown SoC — Enter manually', provenance: 'UNKNOWN' },
+    displaySizeInches: { value: null, provenance: 'UNKNOWN' },
+    resolutionWidthPx: { value: null, provenance: 'UNKNOWN' },
+    resolutionHeightPx: { value: null, provenance: 'UNKNOWN' },
+    refreshRateHz: { value: null, provenance: 'UNKNOWN' },
+    touchSamplingHz: { value: null, provenance: 'UNKNOWN' },
+    androidVersion: { value: 'Unknown', provenance: 'UNKNOWN' },
+    osSkin: { value: 'Unknown', provenance: 'UNKNOWN' },
+    smallestWidthDpi: { value: null, provenance: 'UNKNOWN' },
+    thermalProfile: { value: 'Not yet benchmarked', provenance: 'UNKNOWN' },
+    browserSnapshot: null,
+    updatedAt: now
+  };
+  return { ...base, confidenceScore: calculateDeviceConfidence(base) };
+}
+<<<FILE:src/engines/deviceIntelligence/deviceProbe.ts>>>
+import type { BrowserProbeSnapshot } from '../../types';
+
+export async function runLiveBrowserProbe(sampleFrames = 60): Promise<BrowserProbeSnapshot> {
+  const frameDeltas: number[] = [];
+
+  await new Promise<void>((resolve) => {
+    let lastTime = performance.now();
+    let count = 0;
+    const tick = (now: number) => {
+      const delta = now - lastTime;
+      lastTime = now;
+      if (count > 2 && delta > 0 && delta < 250) {
+        frameDeltas.push(delta);
+      }
+      count += 1;
+      if (count >= sampleFrames) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+
+  let estimatedRefreshRateHz: number | null = null;
+  let frameJitterMs: number | null = null;
+
+  if (frameDeltas.length > 5) {
+    const avgDelta = frameDeltas.reduce((acc, v) => acc + v, 0) / frameDeltas.length;
+    estimatedRefreshRateHz = Math.round(1000 / avgDelta);
+    const variance =
+      frameDeltas.reduce((acc, v) => acc + Math.pow(v - avgDelta, 2), 0) / frameDeltas.length;
+    frameJitterMs = Number(Math.sqrt(variance).toFixed(2));
+  }
+
+  const nav = navigator as Navigator & { deviceMemory?: number };
+
+  return {
+    capturedAt: new Date().toISOString(),
+    viewportWidthCss: window.innerWidth,
+    viewportHeightCss: window.innerHeight,
+    screenWidthCss: window.screen.width,
+    screenHeightCss: window.screen.height,
+    devicePixelRatio: Number((window.devicePixelRatio || 1).toFixed(2)),
+    estimatedRefreshRateHz,
+    frameJitterMs,
+    hardwareConcurrency: navigator.hardwareConcurrency ?? null,
+    deviceMemoryGb: nav.deviceMemory ?? null,
+    maxTouchPoints: navigator.maxTouchPoints ?? 0,
+    userAgentSummary: navigator.userAgent
+  };
+}
+<<<FILE:src/database/seedData.ts>>>
+import { createNothingPhone2Device } from '../engines/deviceIntelligence/presets';
+import type {
+  DeviceProfile,
+  PlayerProfile,
+  SensitivityHistoryEntry,
+  SensitivityProfile
+} from '../types';
+
+export interface SeedBundle {
+  device: DeviceProfile;
+  player: PlayerProfile;
+  sensitivityProfiles: SensitivityProfile[];
+  sensitivityHistory: SensitivityHistoryEntry[];
+}
+
+export function buildInitialSeed(): SeedBundle {
+  const now = new Date().toISOString();
+  const device = createNothingPhone2Device();
+  const playerId = 'player_initial_claw';
+  const currentSensiId = 'sensi_initial_baseline';
+
+  const player: PlayerProfile = {
+    id: playerId,
+    callsign: 'OneTap_NP2_Claw',
+    game: 'Free Fire MAX',
+    gameVersion: 'OB56 (0–200 Scale)',
+    playstyle: '4-finger-claw',
+    deviceId: device.id,
+    activeSensitivityProfileId: currentSensiId,
+    preferredNetworkMs: { min: 50, max: 75 },
+    goals: [
+      'Fast one-tap headshots',
+      'Consistent red-number headshots',
+      'Accurate vertical and diagonal drag',
+      'Reduced overshooting and undershooting',
+      'Fewer unwanted body shots',
+      'Consistent weapon-specific aiming'
+    ],
+    fingerMapping: [
+      {
+        finger: 'RIGHT_THUMB',
+        actions: ['Fire', 'Switch primary & secondary weapons', 'Switch between other guns']
+      },
+      {
+        finger: 'LEFT_THUMB',
+        actions: ['Movement joystick', 'Sprint', 'Medkits', 'Backpack access']
+      },
+      {
+        finger: 'LEFT_INDEX',
+        actions: ['One-touch gloo wall', 'Scope']
+      },
+      {
+        finger: 'LEFT_MIDDLE',
+        actions: ['Quick weapon switching during combat']
+      }
+    ],
+    movementFingerprint: {
+      status: 'UNMEASURED',
+      sampleCount: 0,
+      avgDragSpeedPxPerSec: null,
+      typicalDragDistancePx: null,
+      aimStabilityScore: null,
+      dominantAimIssue: null,
+      preferredEngagementRange: 'Mixed',
+      updatedAt: null
+    },
+    createdAt: now,
+    updatedAt: now
+  };
+
+  const currentBaseline: SensitivityProfile = {
+    id: currentSensiId,
+    playerId,
+    name: 'NP2 4-Finger Baseline (Starting Point)',
+    tag: 'CURRENT',
+    gameVersion: 'OB56',
+    scaleMax: 200,
+    values: {
+      general: 168,
+      redDot: 170,
+      scope2x: 150,
+      scope4x: 138,
+      sniperScope: 82,
+      freeLook: 135
+    },
+    additionalSettings: {
+      aimPrecision: 'Default',
+      leftFireButton: 'Scope Only',
+      holdFireToScope: false,
+      quickWeaponSwitch: true,
+      quickReload: false,
+      glooWallSmartThrow: true,
+      fireButtonSizePercent: 43,
+      graphicsQuality: 'Ultra',
+      fpsSetting: 'High',
+      highResEnabled: true,
+      shadowEnabled: false
+    },
+    dpiSmallestWidth: null,
+    dpiNotes: 'Stock Android display density — verify Developer Options > Smallest Width manually.',
+    verifiedByGameplay: false,
+    notes: 'Initial baseline for Nothing Phone (2) 120Hz / 240Hz touch sampling. Pending Phase 2–3 evidence.',
+    createdAt: now,
+    updatedAt: now
+  };
+
+  const initialHistory: SensitivityHistoryEntry = {
+    id: 'hist_initial_01',
+    playerId,
+    profileId: currentSensiId,
+    profileName: currentBaseline.name,
+    previousValues: null,
+    newValues: { ...currentBaseline.values },
+    previousFireButtonSize: null,
+    newFireButtonSize: currentBaseline.additionalSettings.fireButtonSizePercent,
+    reason: 'Initial Nothing Phone (2) 4-finger claw profile initialization.',
+    evidenceSummary: 'Seeded starting baseline on 0–200 scale.',
+    changeType: 'CREATED',
+    createdAt: now
+  };
+
+  return {
+    device,
+    player,
+    sensitivityProfiles: [currentBaseline],
+    sensitivityHistory: [initialHistory]
+  };
+}
+<<<FILE:src/engines/sensitivityOptimizer/sensitivityService.ts>>>
+import type {
+  SensitivityHistoryEntry,
+  SensitivityProfile,
+  SensitivityValues
+} from '../../types';
+
+export function clampSensitivity(value: number, scaleMax: 100 | 200): number {
+  if (Number.isNaN(value)) return 0;
+  return Math.max(0, Math.min(scaleMax, Math.round(value)));
+}
+
+export function sanitizeSensitivityValues(
+  values: SensitivityValues,
+  scaleMax: 100 | 200
+): SensitivityValues {
+  return {
+    general: clampSensitivity(values.general, scaleMax),
+    redDot: clampSensitivity(values.redDot, scaleMax),
+    scope2x: clampSensitivity(values.scope2x, scaleMax),
+    scope4x: clampSensitivity(values.scope4x, scaleMax),
+    sniperScope: clampSensitivity(values.sniperScope, scaleMax),
+    freeLook: clampSensitivity(values.freeLook, scaleMax)
+  };
+}
+
+export interface SensitivityDiffItem {
+  key: keyof SensitivityValues;
+  label: string;
+  before: number;
+  after: number;
+  delta: number;
+}
+
+const SENSITIVITY_LABELS: Record<keyof SensitivityValues, string> = {
+  general: 'General',
+  redDot: 'Red Dot',
+  scope2x: '2X Scope',
+  scope4x: '4X Scope',
+  sniperScope: 'Sniper Scope',
+  freeLook: 'Free Look'
+};
+
+export function computeSensitivityDiff(
+  before: SensitivityValues | null,
+  after: SensitivityValues
+): SensitivityDiffItem[] {
+  const keys = Object.keys(SENSITIVITY_LABELS) as (keyof SensitivityValues)[];
+  return keys.map((key) => {
+    const prevVal = before ? before[key] : after[key];
+    return {
+      key,
+      label: SENSITIVITY_LABELS[key],
+      before: prevVal,
+      after: after[key],
+      delta: before ? after[key] - prevVal : 0
+    };
+  });
+}
+
+export function buildHistoryEntry(params: {
+  playerId: string;
+  profile: SensitivityProfile;
+  previousValues: SensitivityValues | null;
+  previousFireButtonSize: number | null;
+  reason: string;
+  evidenceSummary: string;
+  changeType: SensitivityHistoryEntry['changeType'];
+}): SensitivityHistoryEntry {
+  return {
+    id: `hist_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    playerId: params.playerId,
+    profileId: params.profile.id,
+    profileName: params.profile.name,
+    previousValues: params.previousValues ? { ...params.previousValues } : null,
+    newValues: { ...params.profile.values },
+    previousFireButtonSize: params.previousFireButtonSize,
+    newFireButtonSize: params.profile.additionalSettings.fireButtonSizePercent,
+    reason: params.reason.trim() || 'Manual configuration update',
+    evidenceSummary: params.evidenceSummary.trim() || 'User-initiated adjustment',
+    changeType: params.changeType,
+    createdAt: new Date().toISOString()
+  };
+}
+<<<FILE:src/hooks/useLabStore.tsx>>>
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  dbClearAll,
+  dbDelete,
+  dbGetAll,
+  dbPut,
+  exportAllLabData,
+  importLabBundle,
+  loadPreferences,
+  savePreferences
+} from '../database/indexedDb';
+import { buildInitialSeed } from '../database/seedData';
+import { calculateDeviceConfidence, createGenericDevice } from '../engines/deviceIntelligence/presets';
+import { buildHistoryEntry, sanitizeSensitivityValues } from '../engines/sensitivityOptimizer/sensitivityService';
+import type {
+  BrowserProbeSnapshot,
+  DeviceProfile,
+  LabExportBundle,
+  PlaystyleClaw,
+  PlayerProfile,
+  SensitivityHistoryEntry,
+  SensitivityProfile
+} from '../types';
+
+interface LabContextValue {
+  ready: boolean;
+  error: string | null;
+  players: PlayerProfile[];
+  devices: DeviceProfile[];
+  sensitivityProfiles: SensitivityProfile[];
+  sensitivityHistory: SensitivityHistoryEntry[];
+  activePlayer: PlayerProfile | null;
+  activeDevice: DeviceProfile | null;
+  activeSensitivityProfile: SensitivityProfile | null;
+  switchPlayer: (playerId: string) => void;
+  createPlayerProfile: (input: {
+    callsign: string;
+    playstyle: PlaystyleClaw;
+    brand: string;
+    model: string;
+    ramGb: number;
+    storageGb: number;
+  }) => Promise<void>;
+  updateDeviceProfile: (device: DeviceProfile) => Promise<void>;
+  attachBrowserProbe: (deviceId: string, snapshot: BrowserProbeSnapshot) => Promise<void>;
+  setActiveSensitivityProfile: (profileId: string) => Promise<void>;
+  saveSensitivityChanges: (
+    profile: SensitivityProfile,
+    reason: string,
+    changeType?: SensitivityHistoryEntry['changeType']
+  ) => Promise<void>;
+  cloneSensitivityProfile: (sourceId: string, newName: string) => Promise<void>;
+  deleteSensitivityProfile: (profileId: string) => Promise<void>;
+  rollbackToHistoryEntry: (entryId: string) => Promise<void>;
+  exportBundle: () => Promise<LabExportBundle>;
+  importBundle: (bundle: LabExportBundle) => Promise<void>;
+  resetLabToSeed: () => Promise<void>;
+}
+
+const LabContext = createContext<LabContextValue | null>(null);
+
+export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [players, setPlayers] = useState<PlayerProfile[]>([]);
+  const [devices, setDevices] = useState<DeviceProfile[]>([]);
+  const [sensitivityProfiles, setSensitivityProfiles] = useState<SensitivityProfile[]>([]);
+  const [sensitivityHistory, setSensitivityHistory] = useState<SensitivityHistoryEntry[]>([]);
+  const [activePlayerId, setActivePlayerId] = useState<string>('');
+
+  const hydrate = useCallback(async () => {
+    try {
+      let [p, d, sp, sh] = await Promise.all([
+        dbGetAll<PlayerProfile>('players'),
+        dbGetAll<DeviceProfile>('devices'),
+        dbGetAll<SensitivityProfile>('sensitivityProfiles'),
+        dbGetAll<SensitivityHistoryEntry>('sensitivityHistory')
+      ]);
+
+      if (p.length === 0) {
+        const seed = buildInitialSeed();
+        await dbPut('devices', seed.device);
+        await dbPut('players', seed.player);
+        for (const prof of seed.sensitivityProfiles) await dbPut('sensitivityProfiles', prof);
+        for (const hist of seed.sensitivityHistory) await dbPut('sensitivityHistory', hist);
+        p = [seed.player];
+        d = [seed.device];
+        sp = seed.sensitivityProfiles;
+        sh = seed.sensitivityHistory;
+      }
+
+      const prefs = loadPreferences();
+      const chosenPlayerId =
+        prefs && p.some((item) => item.id === prefs.activePlayerId)
+          ? prefs.activePlayerId
+          : p[0].id;
+
+      savePreferences({
+        freeModeLocked: true,
+        paidIntegrationsEnabled: false,
+        activePlayerId: chosenPlayerId
+      });
+
+      setPlayers(p);
+      setDevices(d);
+      setSensitivityProfiles(sp);
+      setSensitivityHistory(
+        [...sh].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      );
+      setActivePlayerId(chosenPlayerId);
+      setReady(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed initializing local database');
+      setReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
+  const activePlayer = players.find((p) => p.id === activePlayerId) ?? players[0] ?? null;
+  const activeDevice = activePlayer
+    ? devices.find((d) => d.id === activePlayer.deviceId) ?? null
+    : null;
+  const activeSensitivityProfile = activePlayer
+    ? sensitivityProfiles.find((s) => s.id === activePlayer.activeSensitivityProfileId) ?? null
+    : null;
+
+  const switchPlayer = useCallback((playerId: string) => {
+    setActivePlayerId(playerId);
+    savePreferences({
+      freeModeLocked: true,
+      paidIntegrationsEnabled: false,
+      activePlayerId: playerId
+    });
+  }, []);
+
+  const createPlayerProfile = useCallback(
+    async (input: {
+      callsign: string;
+      playstyle: PlaystyleClaw;
+      brand: string;
+      model: string;
+      ramGb: number;
+      storageGb: number;
+    }) => {
+      const now = new Date().toISOString();
+      const deviceId = `dev_${Date.now()}`;
+      const playerId = `ply_${Date.now()}`;
+      const sensiId = `sen_${Date.now()}`;
+
+      const rawDevice = createGenericDevice(
+        deviceId,
+        `${input.brand} ${input.model} — ${input.ramGb}GB`,
+        input.brand,
+        input.model
+      );
+      rawDevice.ramGb = { value: input.ramGb, provenance: 'USER_ENTERED' };
+      rawDevice.storageGb = { value: input.storageGb, provenance: 'USER_ENTERED' };
+      rawDevice.confidenceScore = calculateDeviceConfidence(rawDevice);
+
+      const defaultSensi: SensitivityProfile = {
+        id: sensiId,
+        playerId,
+        name: `${input.callsign} Starting Baseline`,
+        tag: 'CURRENT',
+        gameVersion: 'OB56',
+        scaleMax: 200,
+        values: {
+          general: input.ramGb >= 8 ? 165 : 180,
+          redDot: input.ramGb >= 8 ? 168 : 182,
+          scope2x: 150,
+          scope4x: 135,
+          sniperScope: 80,
+          freeLook: 130
+        },
+        additionalSettings: {
+          aimPrecision: 'Default',
+          leftFireButton: 'Scope Only',
+          holdFireToScope: false,
+          quickWeaponSwitch: true,
+          quickReload: false,
+          glooWallSmartThrow: true,
+          fireButtonSizePercent: 44,
+          graphicsQuality: input.ramGb >= 8 ? 'Ultra' : 'Smooth',
+          fpsSetting: 'High',
+          highResEnabled: input.ramGb >= 8,
+          shadowEnabled: false
+        },
+        dpiSmallestWidth: null,
+        dpiNotes: 'Default OS scaling.',
+        verifiedByGameplay: false,
+        notes: 'Initial profile created locally.',
+        createdAt: now,
+        updatedAt: now
+      };
+
+      const newPlayer: PlayerProfile = {
+        id: playerId,
+        callsign: input.callsign.trim(),
+        game: 'Free Fire MAX',
+        gameVersion: 'OB56 (0–200 Scale)',
+        playstyle: input.playstyle,
+        deviceId,
+        activeSensitivityProfileId: sensiId,
+        preferredNetworkMs: { min: 50, max: 75 },
+        goals: ['Consistent one-tap headshots', 'Reduced overshooting'],
+        fingerMapping: [
+          { finger: 'RIGHT_THUMB', actions: ['Fire', 'Aim drag'] },
+          { finger: 'LEFT_THUMB', actions: ['Movement', 'Medkit'] },
+          { finger: 'LEFT_INDEX', actions: ['Scope', 'Gloo Wall'] }
+        ],
+        movementFingerprint: {
+          status: 'UNMEASURED',
+          sampleCount: 0,
+          avgDragSpeedPxPerSec: null,
+          typicalDragDistancePx: null,
+          aimStabilityScore: null,
+          dominantAimIssue: null,
+          preferredEngagementRange: 'Mixed',
+          updatedAt: null
+        },
+        createdAt: now,
+        updatedAt: now
+      };
+
+      const hist = buildHistoryEntry({
+        playerId,
+        profile: defaultSensi,
+        previousValues: null,
+        previousFireButtonSize: null,
+        reason: 'New player profile created',
+        evidenceSummary: `Initial ${input.ramGb}GB RAM baseline on 0–200 scale.`,
+        changeType: 'CREATED'
+      });
+
+      await dbPut('devices', rawDevice);
+      await dbPut('players', newPlayer);
+      await dbPut('sensitivityProfiles', defaultSensi);
+      await dbPut('sensitivityHistory', hist);
+
+      setDevices((prev) => [...prev, rawDevice]);
+      setPlayers((prev) => [...prev, newPlayer]);
+      setSensitivityProfiles((prev) => [...prev, defaultSensi]);
+      setSensitivityHistory((prev) => [hist, ...prev]);
+      switchPlayer(playerId);
+    },
+    [switchPlayer]
+  );
+
+  const updateDeviceProfile = useCallback(async (updated: DeviceProfile) => {
+    const recomputed: DeviceProfile = {
+      ...updated,
+      confidenceScore: calculateDeviceConfidence(updated),
+      updatedAt: new Date().toISOString()
+    };
+    await dbPut('devices', recomputed);
+    setDevices((prev) => prev.map((d) => (d.id === recomputed.id ? recomputed : d)));
+  }, []);
+
+  const attachBrowserProbe = useCallback(
+    async (deviceId: string, snapshot: BrowserProbeSnapshot) => {
+      const target = devices.find((d) => d.id === deviceId);
+      if (!target) return;
+      const updated: DeviceProfile = {
+        ...target,
+        browserSnapshot: snapshot,
+        refreshRateHz:
+          target.refreshRateHz.provenance === 'VERIFIED_SPEC'
+            ? target.refreshRateHz
+            : {
+                value: snapshot.estimatedRefreshRateHz,
+                provenance: snapshot.estimatedRefreshRateHz ? 'BROWSER_MEASURED' : 'UNKNOWN'
+              },
+        updatedAt: new Date().toISOString()
+      };
+      updated.confidenceScore = calculateDeviceConfidence(updated);
+      await dbPut('devices', updated);
+      setDevices((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+    },
+    [devices]
+  );
+
+  const setActiveSensitivityProfile = useCallback(
+    async (profileId: string) => {
+      if (!activePlayer) return;
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        activeSensitivityProfileId: profileId,
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('players', updatedPlayer);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+    },
+    [activePlayer]
+  );
+
+  const saveSensitivityChanges = useCallback(
+    async (
+      profile: SensitivityProfile,
+      reason: string,
+      changeType: SensitivityHistoryEntry['changeType'] = 'MANUAL_EDIT'
+    ) => {
+      const existing = sensitivityProfiles.find((s) => s.id === profile.id) ?? null;
+      const sanitized: SensitivityProfile = {
+        ...profile,
+        values: sanitizeSensitivityValues(profile.values, profile.scaleMax),
+        updatedAt: new Date().toISOString()
+      };
+
+      const hist = buildHistoryEntry({
+        playerId: sanitized.playerId,
+        profile: sanitized,
+        previousValues: existing ? existing.values : null,
+        previousFireButtonSize: existing ? existing.additionalSettings.fireButtonSizePercent : null,
+        reason,
+        evidenceSummary: sanitized.verifiedByGameplay
+          ? 'Verified against uploaded gameplay'
+          : 'Pending virtual simulator & gameplay verification',
+        changeType
+      });
+
+      await dbPut('sensitivityProfiles', sanitized);
+      await dbPut('sensitivityHistory', hist);
+
+      setSensitivityProfiles((prev) => {
+        const exists = prev.some((s) => s.id === sanitized.id);
+        return exists
+          ? prev.map((s) => (s.id === sanitized.id ? sanitized : s))
+          : [...prev, sanitized];
+      });
+      setSensitivityHistory((prev) => [hist, ...prev]);
+    },
+    [sensitivityProfiles]
+  );
+
+  const cloneSensitivityProfile = useCallback(
+    async (sourceId: string, newName: string) => {
+      const source = sensitivityProfiles.find((s) => s.id === sourceId);
+      if (!source) return;
+      const now = new Date().toISOString();
+      const cloned: SensitivityProfile = {
+        ...source,
+        id: `sen_${Date.now()}`,
+        name: newName.trim() || `${source.name} (Copy)`,
+        tag: 'CUSTOM',
+        verifiedByGameplay: false,
+        createdAt: now,
+        updatedAt: now
+      };
+      const hist = buildHistoryEntry({
+        playerId: cloned.playerId,
+        profile: cloned,
+        previousValues: source.values,
+        previousFireButtonSize: source.additionalSettings.fireButtonSizePercent,
+        reason: `Cloned from "${source.name}"`,
+        evidenceSummary: 'Snapshot created before testing adjustments.',
+        changeType: 'CREATED'
+      });
+
+      await dbPut('sensitivityProfiles', cloned);
+      await dbPut('sensitivityHistory', hist);
+      setSensitivityProfiles((prev) => [...prev, cloned]);
+      setSensitivityHistory((prev) => [hist, ...prev]);
+      await setActiveSensitivityProfile(cloned.id);
+    },
+    [sensitivityProfiles, setActiveSensitivityProfile]
+  );
+
+  const deleteSensitivityProfile = useCallback(
+    async (profileId: string) => {
+      if (!activePlayer) return;
+      const playerProfiles = sensitivityProfiles.filter((s) => s.playerId === activePlayer.id);
+      if (playerProfiles.length <= 1) return;
+
+      await dbDelete('sensitivityProfiles', profileId);
+      const remaining = sensitivityProfiles.filter((s) => s.id !== profileId);
+      setSensitivityProfiles(remaining);
+
+      if (activePlayer.activeSensitivityProfileId === profileId) {
+        const nextProfile = remaining.find((s) => s.playerId === activePlayer.id);
+        if (nextProfile) await setActiveSensitivityProfile(nextProfile.id);
+      }
+    },
+    [activePlayer, sensitivityProfiles, setActiveSensitivityProfile]
+  );
+
+  const rollbackToHistoryEntry = useCallback(
+    async (entryId: string) => {
+      const entry = sensitivityHistory.find((h) => h.id === entryId);
+      if (!entry) return;
+      const targetProfile = sensitivityProfiles.find((s) => s.id === entry.profileId);
+      if (!targetProfile) return;
+
+      const restored: SensitivityProfile = {
+        ...targetProfile,
+        values: { ...entry.newValues },
+        additionalSettings: {
+          ...targetProfile.additionalSettings,
+          fireButtonSizePercent: entry.newFireButtonSize
+        },
+        updatedAt: new Date().toISOString()
+      };
+
+      await saveSensitivityChanges(
+        restored,
+        `Rollback to snapshot from ${new Date(entry.createdAt).toLocaleString()}`,
+        'ROLLBACK'
+      );
+      await setActiveSensitivityProfile(restored.id);
+    },
+    [sensitivityHistory, sensitivityProfiles, saveSensitivityChanges, setActiveSensitivityProfile]
+  );
+
+  const exportBundle = useCallback(() => exportAllLabData(), []);
+  const importBundle = useCallback(
+    async (bundle: LabExportBundle) => {
+      await importLabBundle(bundle);
+      await hydrate();
+    },
+    [hydrate]
+  );
+  const resetLabToSeed = useCallback(async () => {
+    await dbClearAll();
+    localStorage.clear();
+    await hydrate();
+  }, [hydrate]);
+
+  return (
+    <LabContext.Provider
+      value={{
+        ready,
+        error,
+        players,
+        devices,
+        sensitivityProfiles,
+        sensitivityHistory,
+        activePlayer,
+        activeDevice,
+        activeSensitivityProfile,
+        switchPlayer,
+        createPlayerProfile,
+        updateDeviceProfile,
+        attachBrowserProbe,
+        setActiveSensitivityProfile,
+        saveSensitivityChanges,
+        cloneSensitivityProfile,
+        deleteSensitivityProfile,
+        rollbackToHistoryEntry,
+        exportBundle,
+        importBundle,
+        resetLabToSeed
+      }}
+    >
+      {children}
+    </LabContext.Provider>
+  );
+};
+
+export function useLabStore(): LabContextValue {
+  const ctx = useContext(LabContext);
+  if (!ctx) throw new Error('useLabStore must be used inside LabProvider');
+  return ctx;
+}
