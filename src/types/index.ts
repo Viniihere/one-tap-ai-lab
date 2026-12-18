@@ -385,6 +385,64 @@ export interface SimulationRun {
   createdAt: string;
 }
 
+export interface SettingRecommendationDetail {
+  key: keyof SensitivityValues | 'fireButtonSizePercent';
+  label: string;
+  currentValue: number;
+  recommendedValue: number;
+  difference: number;
+  reason: string;
+  evidence: string;
+  expectedBenefit: string;
+  confidence: 'LOW' | 'MEDIUM' | 'HIGH';
+  potentialDownside: string;
+  testingInstructions: string;
+}
+
+export interface OptimizedRecommendationProfile {
+  variant: 'BALANCED_ONE_TAP' | 'FAST_ONE_TAP' | 'PRECISION_ONE_TAP';
+  title: string;
+  summary: string;
+  values: SensitivityValues;
+  recommendedFireButtonSize: number;
+  simBenchmarkSummary: {
+    baselineHeadAlignPct: number;
+    candidateHeadAlignPct: number;
+    baselineOvershootDeg: number;
+    candidateOvershootDeg: number;
+    baselineUndershootDeg: number;
+    candidateUndershootDeg: number;
+    consistencyPct: number;
+  };
+  details: SettingRecommendationDetail[];
+  overallConfidence: 'LOW' | 'MEDIUM' | 'HIGH';
+}
+
+export interface OptimizationRun {
+  id: string;
+  playerId: string;
+  baselineProfileId: string;
+  baselineProfileName: string;
+  algorithmLabel: string;
+  diagnosedProblem: string;
+  evidenceSourcesUsed: string[];
+  candidatesEvaluatedCount: number;
+  recommendations: OptimizedRecommendationProfile[];
+  createdAt: string;
+}
+
+export interface VerificationComparison {
+  beforeReportId: string;
+  afterReportId: string;
+  headshotDeltaPct: number | null;
+  bodyShotDeltaPct: number | null;
+  overshootDelta: number;
+  undershootDelta: number;
+  stabilityDelta: number;
+  verified: boolean;
+  verdictSummary: string;
+}
+
 export interface FingerAssignment {
   finger: FingerId;
   actions: string[];
@@ -442,4 +500,5 @@ export interface LabExportBundle {
   hudLayouts?: HudLayout[];
   gameplayReports?: GameplayAnalysisReport[];
   simulationRuns?: SimulationRun[];
+  optimizationRuns?: OptimizationRun[];
 }

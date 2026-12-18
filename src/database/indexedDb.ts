@@ -4,6 +4,7 @@ import type {
   GameplayAnalysisReport,
   HudLayout,
   LabExportBundle,
+  OptimizationRun,
   PlayerProfile,
   SensitivityHistoryEntry,
   SensitivityProfile,
@@ -12,7 +13,7 @@ import type {
 } from '../types';
 
 const DB_NAME = 'OneTapAiLabDB';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const PREFS_KEY = 'one_tap_ai_lab_prefs_v1';
 
 export type StoreName =
@@ -23,42 +24,34 @@ export type StoreName =
   | 'touchCalibrations'
   | 'hudLayouts'
   | 'gameplayReports'
-  | 'simulationRuns';
+  | 'simulationRuns'
+  | 'optimizationRuns';
 
 function openLabDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
+      const storesWithPlayerIndex: StoreName[] = [
+        'sensitivityProfiles',
+        'sensitivityHistory',
+        'touchCalibrations',
+        'hudLayouts',
+        'gameplayReports',
+        'simulationRuns',
+        'optimizationRuns'
+      ];
       if (!db.objectStoreNames.contains('players')) {
         db.createObjectStore('players', { keyPath: 'id' });
       }
       if (!db.objectStoreNames.contains('devices')) {
         db.createObjectStore('devices', { keyPath: 'id' });
       }
-      if (!db.objectStoreNames.contains('sensitivityProfiles')) {
-        const store = db.createObjectStore('sensitivityProfiles', { keyPath: 'id' });
-        store.createIndex('by_player', 'playerId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains('sensitivityHistory')) {
-        const store = db.createObjectStore('sensitivityHistory', { keyPath: 'id' });
-        store.createIndex('by_player', 'playerId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains('touchCalibrations')) {
-        const store = db.createObjectStore('touchCalibrations', { keyPath: 'id' });
-        store.createIndex('by_player', 'playerId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains('hudLayouts')) {
-        const store = db.createObjectStore('hudLayouts', { keyPath: 'id' });
-        store.createIndex('by_player', 'playerId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains('gameplayReports')) {
-        const store = db.createObjectStore('gameplayReports', { keyPath: 'id' });
-        store.createIndex('by_player', 'playerId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains('simulationRuns')) {
-        const store = db.createObjectStore('simulationRuns', { keyPath: 'id' });
-        store.createIndex('by_player', 'playerId', { unique: false });
+      for (const s of storesWithPlayerIndex) {
+        if (!db.objectStoreNames.contains(s)) {
+          const store = db.createObjectStore(s, { keyPath: 'id' });
+          store.createIndex('by_player', 'playerId', { unique: false });
+        }
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -106,7 +99,8 @@ export async function dbClearAll(): Promise<void> {
     'touchCalibrations',
     'hudLayouts',
     'gameplayReports',
-    'simulationRuns'
+    'simulationRuns',
+    'optimizationRuns'
   ];
   return new Promise((resolve, reject) => {
     const tx = db.transaction(stores, 'readwrite');
@@ -138,7 +132,8 @@ export async function exportAllLabData(): Promise<LabExportBundle> {
     touchCalibrations,
     hudLayouts,
     gameplayReports,
-    simulationRuns
+    simulationRuns,
+    optimizationRuns
   ] = await Promise.all([
     dbGetAll<PlayerProfile>('players'),
     dbGetAll<DeviceProfile>('devices'),
@@ -147,10 +142,11 @@ export async function exportAllLabData(): Promise<LabExportBundle> {
     dbGetAll<TouchCalibrationSession>('touchCalibrations'),
     dbGetAll<HudLayout>('hudLayouts'),
     dbGetAll<GameplayAnalysisReport>('gameplayReports'),
-    dbGetAll<SimulationRun>('simulationRuns')
+    dbGetAll<SimulationRun>('simulationRuns'),
+    dbGetAll<OptimizationRun>('optimizationRuns')
   ]);
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     exportedAt: new Date().toISOString(),
     appName: 'ONE TAP AI LAB',
     players,
@@ -160,7 +156,8 @@ export async function exportAllLabData(): Promise<LabExportBundle> {
     touchCalibrations,
     hudLayouts,
     gameplayReports,
-    simulationRuns
+    simulationRuns,
+    optimizationRuns
   };
 }
 
@@ -168,7 +165,7 @@ export async function importLabBundle(bundle: LabExportBundle): Promise<void> {
   if (
     bundle.appName !== 'ONE TAP AI LAB' ||
     bundle.schemaVersion < 1 ||
-    bundle.schemaVersion > 4
+    bundle.schemaVersion > 5
   ) {
     throw new Error('Incompatible backup file format or schema version.');
   }
@@ -188,6 +185,9 @@ export async function importLabBundle(bundle: LabExportBundle): Promise<void> {
   }
   if (bundle.simulationRuns) {
     for (const sr of bundle.simulationRuns) await dbPut('simulationRuns', sr);
+  }
+  if (bundle.optimizationRuns) {
+    for (const op of bundle.optimizationRuns) await dbPut('optimizationRuns', op);
   }
 }
 
