@@ -1,4 +1,3 @@
-<<<FILE:src/pages/SimulatorPage.tsx>>>
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
