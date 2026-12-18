@@ -1,0 +1,1128 @@
+<<<FILE:src/hooks/useLabStore.tsx>>>
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  dbClearAll,
+  dbDelete,
+  dbGetAll,
+  dbPut,
+  exportAllLabData,
+  importLabBundle,
+  loadPreferences,
+  savePreferences
+} from '../database/indexedDb';
+import { buildInitialSeed } from '../database/seedData';
+import { calculateDeviceConfidence, createGenericDevice } from '../engines/deviceIntelligence/presets';
+import {
+  mergeCalibrationIntoFingerprint,
+  summarizeCalibrationTrials
+} from '../engines/deviceIntelligence/touchCalibration';
+import { detectHudOverlaps } from '../engines/hud/hudAnalyzer';
+import { buildHistoryEntry, sanitizeSensitivityValues } from '../engines/sensitivityOptimizer/sensitivityService';
+import {
+  mergeGameplayIntoFingerprint,
+  recomputeReportMetrics
+} from '../engines/videoAnalysis/videoAnalyzer';
+import type {
+  BrowserProbeSnapshot,
+  DeviceProfile,
+  FingerAssignment,
+  GameplayAnalysisReport,
+  HudLayout,
+  LabExportBundle,
+  PlaystyleClaw,
+  PlayerProfile,
+  SensitivityHistoryEntry,
+  SensitivityProfile,
+  SimulationRun,
+  TouchCalibrationSession,
+  TouchCalibrationTrial
+} from '../types';
+
+interface LabContextValue {
+  ready: boolean;
+  error: string | null;
+  players: PlayerProfile[];
+  devices: DeviceProfile[];
+  sensitivityProfiles: SensitivityProfile[];
+  sensitivityHistory: SensitivityHistoryEntry[];
+  touchCalibrations: TouchCalibrationSession[];
+  hudLayouts: HudLayout[];
+  gameplayReports: GameplayAnalysisReport[];
+  simulationRuns: SimulationRun[];
+  activePlayer: PlayerProfile | null;
+  activeDevice: DeviceProfile | null;
+  activeSensitivityProfile: SensitivityProfile | null;
+  activeHudLayout: HudLayout | null;
+  switchPlayer: (playerId: string) => void;
+  createPlayerProfile: (input: {
+    callsign: string;
+    playstyle: PlaystyleClaw;
+    brand: string;
+    model: string;
+    ramGb: number;
+    storageGb: number;
+  }) => Promise<void>;
+  updateDeviceProfile: (device: DeviceProfile) => Promise<void>;
+  attachBrowserProbe: (deviceId: string, snapshot: BrowserProbeSnapshot) => Promise<void>;
+  saveTouchCalibrationSession: (trials: TouchCalibrationTrial[]) => Promise<TouchCalibrationSession | null>;
+  saveHudLayout: (layout: HudLayout) => Promise<void>;
+  setActiveHudLayout: (layoutId: string) => Promise<void>;
+  deleteHudLayout: (layoutId: string) => Promise<void>;
+  updateFingerMapping: (mapping: FingerAssignment[], playstyle?: PlaystyleClaw) => Promise<void>;
+  saveGameplayReport: (report: GameplayAnalysisReport) => Promise<GameplayAnalysisReport>;
+  updateGameplayReport: (report: GameplayAnalysisReport) => Promise<GameplayAnalysisReport>;
+  deleteGameplayReport: (reportId: string) => Promise<void>;
+  saveSimulationRun: (run: SimulationRun) => Promise<SimulationRun>;
+  deleteSimulationRun: (runId: string) => Promise<void>;
+  setActiveSensitivityProfile: (profileId: string) => Promise<void>;
+  saveSensitivityChanges: (
+    profile: SensitivityProfile,
+    reason: string,
+    changeType?: SensitivityHistoryEntry['changeType']
+  ) => Promise<void>;
+  cloneSensitivityProfile: (sourceId: string, newName: string) => Promise<void>;
+  deleteSensitivityProfile: (profileId: string) => Promise<void>;
+  rollbackToHistoryEntry: (entryId: string) => Promise<void>;
+  exportBundle: () => Promise<LabExportBundle>;
+  importBundle: (bundle: LabExportBundle) => Promise<void>;
+  resetLabToSeed: () => Promise<void>;
+}
+
+const LabContext = createContext<LabContextValue | null>(null);
+
+export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [players, setPlayers] = useState<PlayerProfile[]>([]);
+  const [devices, setDevices] = useState<DeviceProfile[]>([]);
+  const [sensitivityProfiles, setSensitivityProfiles] = useState<SensitivityProfile[]>([]);
+  const [sensitivityHistory, setSensitivityHistory] = useState<SensitivityHistoryEntry[]>([]);
+  const [touchCalibrations, setTouchCalibrations] = useState<TouchCalibrationSession[]>([]);
+  const [hudLayouts, setHudLayouts] = useState<HudLayout[]>([]);
+  const [gameplayReports, setGameplayReports] = useState<GameplayAnalysisReport[]>([]);
+  const [simulationRuns, setSimulationRuns] = useState<SimulationRun[]>([]);
+  const [activePlayerId, setActivePlayerId] = useState<string>('');
+
+  const hydrate = useCallback(async () => {
+    try {
+      let [p, d, sp, sh, tc, hl, gr, sr] = await Promise.all([
+        dbGetAll<PlayerProfile>('players'),
+        dbGetAll<DeviceProfile>('devices'),
+        dbGetAll<SensitivityProfile>('sensitivityProfiles'),
+        dbGetAll<SensitivityHistoryEntry>('sensitivityHistory'),
+        dbGetAll<TouchCalibrationSession>('touchCalibrations'),
+        dbGetAll<HudLayout>('hudLayouts'),
+        dbGetAll<GameplayAnalysisReport>('gameplayReports'),
+        dbGetAll<SimulationRun>('simulationRuns')
+      ]);
+
+      if (p.length === 0) {
+        const seed = buildInitialSeed();
+        await dbPut('devices', seed.device);
+        await dbPut('players', seed.player);
+        for (const prof of seed.sensitivityProfiles) await dbPut('sensitivityProfiles', prof);
+        for (const hist of seed.sensitivityHistory) await dbPut('sensitivityHistory', hist);
+        p = [seed.player];
+        d = [seed.device];
+        sp = seed.sensitivityProfiles;
+        sh = seed.sensitivityHistory;
+      }
+
+      const prefs = loadPreferences();
+      const chosenPlayerId =
+        prefs && p.some((item) => item.id === prefs.activePlayerId)
+          ? prefs.activePlayerId
+          : p[0].id;
+
+      savePreferences({
+        freeModeLocked: true,
+        paidIntegrationsEnabled: false,
+        activePlayerId: chosenPlayerId
+      });
+
+      setPlayers(p);
+      setDevices(d);
+      setSensitivityProfiles(sp);
+      setSensitivityHistory(
+        [...sh].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      );
+      setTouchCalibrations(
+        [...tc].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      );
+      setHudLayouts(
+        [...hl].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+      );
+      setGameplayReports(
+        [...gr].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      );
+      setSimulationRuns(
+        [...sr].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      );
+      setActivePlayerId(chosenPlayerId);
+      setReady(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed initializing local database');
+      setReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
+  const activePlayer = players.find((p) => p.id === activePlayerId) ?? players[0] ?? null;
+  const activeDevice = activePlayer
+    ? devices.find((d) => d.id === activePlayer.deviceId) ?? null
+    : null;
+  const activeSensitivityProfile = activePlayer
+    ? sensitivityProfiles.find((s) => s.id === activePlayer.activeSensitivityProfileId) ?? null
+    : null;
+  const activeHudLayout = activePlayer
+    ? hudLayouts.find((h) => h.id === activePlayer.activeHudLayoutId) ??
+      hudLayouts.find((h) => h.playerId === activePlayer.id) ??
+      null
+    : null;
+
+  const switchPlayer = useCallback((playerId: string) => {
+    setActivePlayerId(playerId);
+    savePreferences({
+      freeModeLocked: true,
+      paidIntegrationsEnabled: false,
+      activePlayerId: playerId
+    });
+  }, []);
+
+  const createPlayerProfile = useCallback(
+    async (input: {
+      callsign: string;
+      playstyle: PlaystyleClaw;
+      brand: string;
+      model: string;
+      ramGb: number;
+      storageGb: number;
+    }) => {
+      const now = new Date().toISOString();
+      const deviceId = `dev_${Date.now()}`;
+      const playerId = `ply_${Date.now()}`;
+      const sensiId = `sen_${Date.now()}`;
+
+      const rawDevice = createGenericDevice(
+        deviceId,
+        `${input.brand} ${input.model} — ${input.ramGb}GB`,
+        input.brand,
+        input.model
+      );
+      rawDevice.ramGb = { value: input.ramGb, provenance: 'USER_ENTERED' };
+      rawDevice.storageGb = { value: input.storageGb, provenance: 'USER_ENTERED' };
+      rawDevice.confidenceScore = calculateDeviceConfidence(rawDevice);
+
+      const defaultSensi: SensitivityProfile = {
+        id: sensiId,
+        playerId,
+        name: `${input.callsign} Starting Baseline`,
+        tag: 'CURRENT',
+        gameVersion: 'OB56',
+        scaleMax: 200,
+        values: {
+          general: input.ramGb >= 8 ? 165 : 180,
+          redDot: input.ramGb >= 8 ? 168 : 182,
+          scope2x: 150,
+          scope4x: 135,
+          sniperScope: 80,
+          freeLook: 130
+        },
+        additionalSettings: {
+          aimPrecision: 'Default',
+          leftFireButton: 'Scope Only',
+          holdFireToScope: false,
+          quickWeaponSwitch: true,
+          quickReload: false,
+          glooWallSmartThrow: true,
+          fireButtonSizePercent: 44,
+          graphicsQuality: input.ramGb >= 8 ? 'Ultra' : 'Smooth',
+          fpsSetting: 'High',
+          highResEnabled: input.ramGb >= 8,
+          shadowEnabled: false
+        },
+        dpiSmallestWidth: null,
+        dpiNotes: 'Default OS scaling.',
+        verifiedByGameplay: false,
+        notes: 'Initial profile created locally.',
+        createdAt: now,
+        updatedAt: now
+      };
+
+      const newPlayer: PlayerProfile = {
+        id: playerId,
+        callsign: input.callsign.trim(),
+        game: 'Free Fire MAX',
+        gameVersion: 'OB56 (0–200 Scale)',
+        playstyle: input.playstyle,
+        deviceId,
+        activeSensitivityProfileId: sensiId,
+        activeHudLayoutId: null,
+        preferredNetworkMs: { min: 50, max: 75 },
+        goals: ['Consistent one-tap headshots', 'Reduced overshooting'],
+        fingerMapping: [
+          { finger: 'RIGHT_THUMB', actions: ['Fire', 'Aim drag'] },
+          { finger: 'LEFT_THUMB', actions: ['Movement', 'Medkit'] },
+          { finger: 'LEFT_INDEX', actions: ['Scope', 'Gloo Wall'] }
+        ],
+        movementFingerprint: {
+          status: 'UNMEASURED',
+          sampleCount: 0,
+          avgDragSpeedPxPerSec: null,
+          typicalDragDistancePx: null,
+          shortSwipeAvgPx: null,
+          longSwipeAvgPx: null,
+          verticalSwipeSpeedPxPerSec: null,
+          horizontalSwipeSpeedPxPerSec: null,
+          diagonalSwipeSpeedPxPerSec: null,
+          calibrationConsistencyPct: null,
+          aimStabilityScore: null,
+          dominantAimIssue: null,
+          preferredEngagementRange: 'Mixed',
+          updatedAt: null
+        },
+        createdAt: now,
+        updatedAt: now
+      };
+
+      const hist = buildHistoryEntry({
+        playerId,
+        profile: defaultSensi,
+        previousValues: null,
+        previousFireButtonSize: null,
+        reason: 'New player profile created',
+        evidenceSummary: `Initial ${input.ramGb}GB RAM baseline on 0–200 scale.`,
+        changeType: 'CREATED'
+      });
+
+      await dbPut('devices', rawDevice);
+      await dbPut('players', newPlayer);
+      await dbPut('sensitivityProfiles', defaultSensi);
+      await dbPut('sensitivityHistory', hist);
+
+      setDevices((prev) => [...prev, rawDevice]);
+      setPlayers((prev) => [...prev, newPlayer]);
+      setSensitivityProfiles((prev) => [...prev, defaultSensi]);
+      setSensitivityHistory((prev) => [hist, ...prev]);
+      switchPlayer(playerId);
+    },
+    [switchPlayer]
+  );
+
+  const updateDeviceProfile = useCallback(async (updated: DeviceProfile) => {
+    const recomputed: DeviceProfile = {
+      ...updated,
+      confidenceScore: calculateDeviceConfidence(updated),
+      updatedAt: new Date().toISOString()
+    };
+    await dbPut('devices', recomputed);
+    setDevices((prev) => prev.map((d) => (d.id === recomputed.id ? recomputed : d)));
+  }, []);
+
+  const attachBrowserProbe = useCallback(
+    async (deviceId: string, snapshot: BrowserProbeSnapshot) => {
+      const target = devices.find((d) => d.id === deviceId);
+      if (!target) return;
+      const updated: DeviceProfile = {
+        ...target,
+        browserSnapshot: snapshot,
+        refreshRateHz:
+          target.refreshRateHz.provenance === 'VERIFIED_SPEC'
+            ? target.refreshRateHz
+            : {
+                value: snapshot.estimatedRefreshRateHz,
+                provenance: snapshot.estimatedRefreshRateHz ? 'BROWSER_MEASURED' : 'UNKNOWN'
+              },
+        updatedAt: new Date().toISOString()
+      };
+      updated.confidenceScore = calculateDeviceConfidence(updated);
+      await dbPut('devices', updated);
+      setDevices((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+    },
+    [devices]
+  );
+
+  const saveTouchCalibrationSession = useCallback(
+    async (trials: TouchCalibrationTrial[]) => {
+      if (!activePlayer || !activeDevice || trials.length === 0) return null;
+      const summary = summarizeCalibrationTrials(trials);
+      const session: TouchCalibrationSession = {
+        id: `tcal_${Date.now()}`,
+        playerId: activePlayer.id,
+        deviceId: activeDevice.id,
+        trials,
+        summary,
+        createdAt: new Date().toISOString()
+      };
+
+      const allPlayerTrials = [
+        ...touchCalibrations.filter((c) => c.playerId === activePlayer.id).flatMap((c) => c.trials),
+        ...trials
+      ].slice(-60);
+      const combinedSummary = summarizeCalibrationTrials(allPlayerTrials);
+      const nextFingerprint = mergeCalibrationIntoFingerprint(
+        activePlayer.movementFingerprint,
+        allPlayerTrials,
+        combinedSummary
+      );
+
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        movementFingerprint: nextFingerprint,
+        updatedAt: new Date().toISOString()
+      };
+
+      await dbPut('touchCalibrations', session);
+      await dbPut('players', updatedPlayer);
+      setTouchCalibrations((prev) => [session, ...prev]);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      return session;
+    },
+    [activePlayer, activeDevice, touchCalibrations]
+  );
+
+  const saveHudLayout = useCallback(
+    async (layout: HudLayout) => {
+      const cleaned: HudLayout = {
+        ...layout,
+        overlaps: detectHudOverlaps(layout.buttons),
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('hudLayouts', cleaned);
+      setHudLayouts((prev) => {
+        const exists = prev.some((h) => h.id === cleaned.id);
+        return exists ? prev.map((h) => (h.id === cleaned.id ? cleaned : h)) : [cleaned, ...prev];
+      });
+
+      if (activePlayer && (!activePlayer.activeHudLayoutId || activePlayer.activeHudLayoutId === cleaned.id)) {
+        const updatedPlayer: PlayerProfile = {
+          ...activePlayer,
+          activeHudLayoutId: cleaned.id,
+          updatedAt: new Date().toISOString()
+        };
+        await dbPut('players', updatedPlayer);
+        setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      }
+    },
+    [activePlayer]
+  );
+
+  const setActiveHudLayout = useCallback(
+    async (layoutId: string) => {
+      if (!activePlayer) return;
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        activeHudLayoutId: layoutId,
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('players', updatedPlayer);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+    },
+    [activePlayer]
+  );
+
+  const deleteHudLayout = useCallback(
+    async (layoutId: string) => {
+      await dbDelete('hudLayouts', layoutId);
+      const remaining = hudLayouts.filter((h) => h.id !== layoutId);
+      setHudLayouts(remaining);
+      if (activePlayer && activePlayer.activeHudLayoutId === layoutId) {
+        const fallback = remaining.find((h) => h.playerId === activePlayer.id)?.id ?? null;
+        const updatedPlayer: PlayerProfile = {
+          ...activePlayer,
+          activeHudLayoutId: fallback,
+          updatedAt: new Date().toISOString()
+        };
+        await dbPut('players', updatedPlayer);
+        setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      }
+    },
+    [hudLayouts, activePlayer]
+  );
+
+  const updateFingerMapping = useCallback(
+    async (mapping: FingerAssignment[], playstyle?: PlaystyleClaw) => {
+      if (!activePlayer) return;
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        fingerMapping: mapping,
+        playstyle: playstyle ?? activePlayer.playstyle,
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('players', updatedPlayer);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+    },
+    [activePlayer]
+  );
+
+  const saveGameplayReport = useCallback(
+    async (report: GameplayAnalysisReport) => {
+      const normalized = recomputeReportMetrics(report);
+      await dbPut('gameplayReports', normalized);
+      setGameplayReports((prev) => [normalized, ...prev.filter((r) => r.id !== normalized.id)]);
+
+      if (activePlayer && activePlayer.id === normalized.playerId) {
+        const nextFp = mergeGameplayIntoFingerprint(activePlayer.movementFingerprint, normalized);
+        const updatedPlayer: PlayerProfile = {
+          ...activePlayer,
+          movementFingerprint: nextFp,
+          updatedAt: new Date().toISOString()
+        };
+        await dbPut('players', updatedPlayer);
+        setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      }
+      return normalized;
+    },
+    [activePlayer]
+  );
+
+  const updateGameplayReport = useCallback(
+    async (report: GameplayAnalysisReport) => saveGameplayReport(report),
+    [saveGameplayReport]
+  );
+
+  const deleteGameplayReport = useCallback(async (reportId: string) => {
+    await dbDelete('gameplayReports', reportId);
+    setGameplayReports((prev) => prev.filter((r) => r.id !== reportId));
+  }, []);
+
+  const saveSimulationRun = useCallback(async (run: SimulationRun) => {
+    await dbPut('simulationRuns', run);
+    setSimulationRuns((prev) => [run, ...prev.filter((r) => r.id !== run.id)]);
+    return run;
+  }, []);
+
+  const deleteSimulationRun = useCallback(async (runId: string) => {
+    await dbDelete('simulationRuns', runId);
+    setSimulationRuns((prev) => prev.filter((r) => r.id !== runId));
+  }, []);
+
+  const setActiveSensitivityProfile = useCallback(
+    async (profileId: string) => {
+      if (!activePlayer) return;
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        activeSensitivityProfileId: profileId,
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('players', updatedPlayer);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+    },
+    [activePlayer]
+  );
+
+  const saveSensitivityChanges = useCallback(
+    async (
+      profile: SensitivityProfile,
+      reason: string,
+      changeType: SensitivityHistoryEntry['changeType'] = 'MANUAL_EDIT'
+    ) => {
+      const existing = sensitivityProfiles.find((s) => s.id === profile.id) ?? null;
+      const sanitized: SensitivityProfile = {
+        ...profile,
+        values: sanitizeSensitivityValues(profile.values, profile.scaleMax),
+        updatedAt: new Date().toISOString()
+      };
+
+      const hist = buildHistoryEntry({
+        playerId: sanitized.playerId,
+        profile: sanitized,
+        previousValues: existing ? existing.values : null,
+        previousFireButtonSize: existing ? existing.additionalSettings.fireButtonSizePercent : null,
+        reason,
+        evidenceSummary: sanitized.verifiedByGameplay
+          ? 'Verified against uploaded gameplay'
+          : 'Pending virtual simulator & gameplay verification',
+        changeType
+      });
+
+      await dbPut('sensitivityProfiles', sanitized);
+      await dbPut('sensitivityHistory', hist);
+
+      setSensitivityProfiles((prev) => {
+        const exists = prev.some((s) => s.id === sanitized.id);
+        return exists
+          ? prev.map((s) => (s.id === sanitized.id ? sanitized : s))
+          : [...prev, sanitized];
+      });
+      setSensitivityHistory((prev) => [hist, ...prev]);
+    },
+    [sensitivityProfiles]
+  );
+
+  const cloneSensitivityProfile = useCallback(
+    async (sourceId: string, newName: string) => {
+      const source = sensitivityProfiles.find((s) => s.id === sourceId);
+      if (!source) return;
+      const now = new Date().toISOString();
+      const cloned: SensitivityProfile = {
+        ...source,
+        id: `sen_${Date.now()}`,
+        name: newName.trim() || `${source.name} (Copy)`,
+        tag: 'CUSTOM',
+        verifiedByGameplay: false,
+        createdAt: now,
+        updatedAt: now
+      };
+      const hist = buildHistoryEntry({
+        playerId: cloned.playerId,
+        profile: cloned,
+        previousValues: source.values,
+        previousFireButtonSize: source.additionalSettings.fireButtonSizePercent,
+        reason: `Cloned from "${source.name}"`,
+        evidenceSummary: 'Snapshot created before testing adjustments.',
+        changeType: 'CREATED'
+      });
+
+      await dbPut('sensitivityProfiles', cloned);
+      await dbPut('sensitivityHistory', hist);
+      setSensitivityProfiles((prev) => [...prev, cloned]);
+      setSensitivityHistory((prev) => [hist, ...prev]);
+      await setActiveSensitivityProfile(cloned.id);
+    },
+    [sensitivityProfiles, setActiveSensitivityProfile]
+  );
+
+  const deleteSensitivityProfile = useCallback(
+    async (profileId: string) => {
+      if (!activePlayer) return;
+      const playerProfiles = sensitivityProfiles.filter((s) => s.playerId === activePlayer.id);
+      if (playerProfiles.length <= 1) return;
+
+      await dbDelete('sensitivityProfiles', profileId);
+      const remaining = sensitivityProfiles.filter((s) => s.id !== profileId);
+      setSensitivityProfiles(remaining);
+
+      if (activePlayer.activeSensitivityProfileId === profileId) {
+        const nextProfile = remaining.find((s) => s.playerId === activePlayer.id);
+        if (nextProfile) await setActiveSensitivityProfile(nextProfile.id);
+      }
+    },
+    [activePlayer, sensitivityProfiles, setActiveSensitivityProfile]
+  );
+
+  const rollbackToHistoryEntry = useCallback(
+    async (entryId: string) => {
+      const entry = sensitivityHistory.find((h) => h.id === entryId);
+      if (!entry) return;
+      const targetProfile = sensitivityProfiles.find((s) => s.id === entry.profileId);
+      if (!targetProfile) return;
+
+      const restored: SensitivityProfile = {
+        ...targetProfile,
+        values: { ...entry.newValues },
+        additionalSettings: {
+          ...targetProfile.additionalSettings,
+          fireButtonSizePercent: entry.newFireButtonSize
+        },
+        updatedAt: new Date().toISOString()
+      };
+
+      await saveSensitivityChanges(
+        restored,
+        `Rollback to snapshot from ${new Date(entry.createdAt).toLocaleString()}`,
+        'ROLLBACK'
+      );
+      await setActiveSensitivityProfile(restored.id);
+    },
+    [sensitivityHistory, sensitivityProfiles, saveSensitivityChanges, setActiveSensitivityProfile]
+  );
+
+  const exportBundle = useCallback(() => exportAllLabData(), []);
+  const importBundle = useCallback(
+    async (bundle: LabExportBundle) => {
+      await importLabBundle(bundle);
+      await hydrate();
+    },
+    [hydrate]
+  );
+  const resetLabToSeed = useCallback(async () => {
+    await dbClearAll();
+    localStorage.clear();
+    await hydrate();
+  }, [hydrate]);
+
+  return (
+    <LabContext.Provider
+      value={{
+        ready,
+        error,
+        players,
+        devices,
+        sensitivityProfiles,
+        sensitivityHistory,
+        touchCalibrations,
+        hudLayouts,
+        gameplayReports,
+        simulationRuns,
+        activePlayer,
+        activeDevice,
+        activeSensitivityProfile,
+        activeHudLayout,
+        switchPlayer,
+        createPlayerProfile,
+        updateDeviceProfile,
+        attachBrowserProbe,
+        saveTouchCalibrationSession,
+        saveHudLayout,
+        setActiveHudLayout,
+        deleteHudLayout,
+        updateFingerMapping,
+        saveGameplayReport,
+        updateGameplayReport,
+        deleteGameplayReport,
+        saveSimulationRun,
+        deleteSimulationRun,
+        setActiveSensitivityProfile,
+        saveSensitivityChanges,
+        cloneSensitivityProfile,
+        deleteSensitivityProfile,
+        rollbackToHistoryEntry,
+        exportBundle,
+        importBundle,
+        resetLabToSeed
+      }}
+    >
+      {children}
+    </LabContext.Provider>
+  );
+};
+
+export function useLabStore(): LabContextValue {
+  const ctx = useContext(LabContext);
+  if (!ctx) throw new Error('useLabStore must be used inside LabProvider');
+  return ctx;
+}
+<<<FILE:src/components/simulator/ThreeRangeCanvas.tsx>>>
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { Crosshair, RotateCcw } from 'lucide-react';
+import { createSeededRng, getDistanceMeters } from '../../engines/virtualTesting/simulationEngine';
+import type {
+  SensitivityProfile,
+  SensitivityValues,
+  SimScenarioConfig,
+  SimulationTrialMetric,
+  SimWeaponSpec
+} from '../../types';
+
+interface ThreeRangeCanvasProps {
+  running: boolean;
+  scenario: SimScenarioConfig;
+  sensitivityProfile: SensitivityProfile;
+  scopeKey: keyof SensitivityValues;
+  weapon: SimWeaponSpec;
+  onManualTrial: (trial: SimulationTrialMetric) => void;
+}
+
+interface TargetActor {
+  id: number;
+  group: THREE.Group;
+  headMesh: THREE.Mesh;
+  bodyMesh: THREE.Mesh;
+  baseX: number;
+  baseZ: number;
+  elevationY: number;
+  phase: number;
+  strafeAmp: number;
+}
+
+const SCOPE_FOV: Record<keyof SensitivityValues, number> = {
+  general: 72,
+  redDot: 56,
+  scope2x: 40,
+  scope4x: 26,
+  sniperScope: 18,
+  freeLook: 72
+};
+
+export const ThreeRangeCanvas: React.FC<ThreeRangeCanvasProps> = ({
+  running,
+  scenario,
+  sensitivityProfile,
+  scopeKey,
+  weapon,
+  onManualTrial
+}) => {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const targetsRef = useRef<TargetActor[]>([]);
+  const yawPitchRef = useRef({ yaw: 0, pitch: 0.03 });
+  const dragPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  const dragStartTimeRef = useRef<number>(performance.now());
+  const trialCounterRef = useRef(0);
+
+  const [dragTrail, setDragTrail] = useState<{ x: number; y: number }[]>([]);
+  const [feedbackBanner, setFeedbackBanner] = useState<string>('Drag viewport & tap FIRE to test head alignment');
+  const [headAlignedNow, setHeadAlignedNow] = useState(false);
+
+  const scenarioRef = useRef(scenario);
+  scenarioRef.current = scenario;
+  const runningRef = useRef(running);
+  runningRef.current = running;
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const width = Math.max(300, container.clientWidth);
+    const height = Math.max(240, container.clientHeight);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#07080b');
+    scene.fog = new THREE.Fog('#07080b', 20, 75);
+
+    const camera = new THREE.PerspectiveCamera(SCOPE_FOV[scopeKey], width / height, 0.1, 150);
+    camera.rotation.order = 'YXZ';
+    camera.position.set(0, 1.65, 0);
+    cameraRef.current = camera;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    // Tactical lights & floor grid
+    scene.add(new THREE.AmbientLight('#b8c4e0', 0.85));
+    const dirLight = new THREE.DirectionalLight('#ffffff', 1.1);
+    dirLight.position.set(8, 18, 10);
+    scene.add(dirLight);
+
+    const grid = new THREE.GridHelper(90, 45, '#00e5ff', '#1b2232');
+    grid.position.set(0, 0, -25);
+    scene.add(grid);
+
+    // Distance reference lines (8m, 20m, 38m)
+    const rng = createSeededRng(scenario.seed);
+    const actors: TargetActor[] = [];
+
+    const headGeo = new THREE.SphereGeometry(0.19, 16, 16);
+    const bodyGeo = new THREE.BoxGeometry(0.56, 0.88, 0.34);
+    const legGeo = new THREE.BoxGeometry(0.42, 0.62, 0.28);
+    const platGeo = new THREE.BoxGeometry(1.8, 0.4, 1.4);
+
+    for (let i = 0; i < scenario.targetCount; i += 1) {
+      const group = new THREE.Group();
+      const headMat = new THREE.MeshStandardMaterial({
+        color: '#ff2a4b',
+        emissive: '#550918',
+        roughness: 0.35
+      });
+      const bodyMat = new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.6 });
+      const legMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.8 });
+
+      const legMesh = new THREE.Mesh(legGeo, legMat);
+      legMesh.position.y = 0.31;
+      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+      bodyMesh.position.y = 1.06;
+      const headMesh = new THREE.Mesh(headGeo, headMat);
+      headMesh.position.y = 1.7;
+
+      group.add(legMesh, bodyMesh, headMesh);
+
+      const dist = getDistanceMeters(scenario.distanceBand, rng);
+      const spreadX = (i - (scenario.targetCount - 1) / 2) * 3.4 + (rng() - 0.5) * 1.2;
+      const elev = scenario.movementMode === 'ELEVATION_JUMP_CROUCH' && i % 2 === 1 ? 0.9 : 0;
+
+      if (elev > 0) {
+        const plat = new THREE.Mesh(
+          platGeo,
+          new THREE.MeshStandardMaterial({ color: '#162032', roughness: 0.7 })
+        );
+        plat.position.set(spreadX, elev * 0.5, -dist);
+        scene.add(plat);
+      }
+
+      group.position.set(spreadX, elev, -dist);
+      scene.add(group);
+
+      actors.push({
+        id: i,
+        group,
+        headMesh,
+        bodyMesh,
+        baseX: spreadX,
+        baseZ: -dist,
+        elevationY: elev,
+        phase: rng() * Math.PI * 2,
+        strafeAmp: 1.5 + rng() * 1.6
+      });
+    }
+    targetsRef.current = actors;
+
+    const handleResize = () => {
+      if (!container) return;
+      const nw = Math.max(300, container.clientWidth);
+      const nh = Math.max(240, container.clientHeight);
+      camera.aspect = nw / nh;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nw, nh);
+    };
+    const resizeObs = new ResizeObserver(handleResize);
+    resizeObs.observe(container);
+
+    let rafId = 0;
+    const startTime = performance.now();
+    const headWorld = new THREE.Vector3();
+
+    const animate = (now: number) => {
+      const t = (now - startTime) / 1000;
+      const cfg = scenarioRef.current;
+
+      if (runningRef.current) {
+        for (const a of targetsRef.current) {
+          const spd = cfg.targetSpeedMultiplier;
+          if (cfg.movementMode === 'STRAFE_LEFT_RIGHT' || cfg.movementMode === 'MIXED_COMBAT') {
+            a.group.position.x = a.baseX + Math.sin(t * spd * 1.6 + a.phase) * a.strafeAmp;
+          }
+          if (cfg.movementMode === 'APPROACH_RETREAT' || cfg.movementMode === 'MIXED_COMBAT') {
+            a.group.position.z = Math.min(
+              -5,
+              a.baseZ + Math.cos(t * spd * 1.1 + a.phase) * 3.0
+            );
+          }
+          if (cfg.movementMode === 'ELEVATION_JUMP_CROUCH' || cfg.movementMode === 'MIXED_COMBAT') {
+            const wave = Math.sin(t * spd * 2.4 + a.phase);
+            a.group.position.y = a.elevationY + Math.max(0, wave) * 0.72;
+            const crouchScale = wave < -0.55 ? 0.76 : 1;
+            a.group.scale.y = crouchScale;
+          }
+        }
+        if (cfg.playerMoving) {
+          camera.position.x = Math.sin(t * 2.2) * 1.15;
+        } else {
+          camera.position.x = 0;
+        }
+      }
+
+      camera.rotation.y = yawPitchRef.current.yaw;
+      camera.rotation.x = yawPitchRef.current.pitch;
+      camera.updateMatrixWorld();
+
+      // Live head-alignment check for crosshair feedback
+      let aligned = false;
+      for (const a of targetsRef.current) {
+        a.headMesh.getWorldPosition(headWorld);
+        const local = headWorld.clone().applyMatrix4(camera.matrixWorldInverse);
+        if (local.z < 0) {
+          const degX = Math.atan2(local.x, -local.z) * (180 / Math.PI);
+          const degY = Math.atan2(local.y, -local.z) * (180 / Math.PI);
+          if (Math.hypot(degX, degY) <= 1.25) {
+            aligned = true;
+            break;
+          }
+        }
+      }
+      setHeadAlignedNow(aligned);
+
+      renderer.render(scene, camera);
+      rafId = requestAnimationFrame(animate);
+    };
+
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      resizeObs.disconnect();
+      headGeo.dispose();
+      bodyGeo.dispose();
+      legGeo.dispose();
+      platGeo.dispose();
+      renderer.dispose();
+    };
+  }, [scenario.seed, scenario.targetCount, scenario.distanceBand, scenario.movementMode]);
+
+  useEffect(() => {
+    if (cameraRef.current) {
+      cameraRef.current.fov = SCOPE_FOV[scopeKey];
+      cameraRef.current.updateProjectionMatrix();
+    }
+  }, [scopeKey]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPointerRef.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragPointerRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    dragStartTimeRef.current = performance.now();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setDragTrail([{ x: e.clientX - rect.left, y: e.clientY - rect.top }]);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragPointerRef.current || dragPointerRef.current.id !== e.pointerId) return;
+    const dx = e.clientX - dragPointerRef.current.x;
+    const dy = e.clientY - dragPointerRef.current.y;
+    dragPointerRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+
+    const sensVal = sensitivityProfile.values[scopeKey];
+    const sensFactor = (0.25 + (sensVal / sensitivityProfile.scaleMax) * 1.45) * 0.0022;
+
+    yawPitchRef.current.yaw -= dx * sensFactor;
+    yawPitchRef.current.pitch = Math.max(
+      -0.65,
+      Math.min(0.65, yawPitchRef.current.pitch - dy * sensFactor)
+    );
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    setDragTrail((prev) => [...prev.slice(-26), { x: e.clientX - rect.left, y: e.clientY - rect.top }]);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPointerRef.current?.id === e.pointerId) {
+      dragPointerRef.current = null;
+    }
+  };
+
+  const handleFire = () => {
+    const camera = cameraRef.current;
+    if (!camera || targetsRef.current.length === 0) return;
+
+    camera.updateMatrixWorld();
+    const headWorld = new THREE.Vector3();
+    let bestDev = Number.POSITIVE_INFINITY;
+    let bestAboveDeg = 0;
+
+    for (const actor of targetsRef.current) {
+      actor.headMesh.getWorldPosition(headWorld);
+      const local = headWorld.clone().applyMatrix4(camera.matrixWorldInverse);
+      if (local.z >= 0) continue;
+      const errX = Math.atan2(local.x, -local.z) * (180 / Math.PI);
+      const errY = Math.atan2(local.y, -local.z) * (180 / Math.PI);
+      const dev = Math.hypot(errX, errY);
+      if (dev < bestDev) {
+        bestDev = dev;
+        bestAboveDeg = -errY; // positive = crosshair above target head
+      }
+    }
+
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    const headHit =
+      raycaster.intersectObjects(targetsRef.current.map((t) => t.headMesh), false).length > 0;
+    const bodyHit =
+      raycaster.intersectObjects(targetsRef.current.map((t) => t.bodyMesh), false).length > 0;
+
+    const jitter = (Math.random() * 2 - 1) * scenario.network.jitterMs;
+    const effectivePingMs = Math.max(0, Math.round(scenario.network.latencyMs + jitter));
+    const dropped = Math.random() * 100 < scenario.network.packetLossPct;
+
+    const overshootDeg = bestAboveDeg > 0 ? Number(bestAboveDeg.toFixed(2)) : 0;
+    const undershootDeg = bestAboveDeg < 0 ? Number(Math.abs(bestAboveDeg).toFixed(2)) : 0;
+    const acqMs = Math.max(80, Math.round(performance.now() - dragStartTimeRef.current));
+
+    trialCounterRef.current += 1;
+    const trial: SimulationTrialMetric = {
+      trialIndex: trialCounterRef.current,
+      acquisitionTimeMs: acqMs,
+      aimDeviationDeg: Number((Number.isFinite(bestDev) ? bestDev : 15).toFixed(2)),
+      overshootDeg,
+      undershootDeg,
+      correctionCount: headHit ? 0 : 1,
+      headAligned: headHit || bestDev <= 1.15,
+      firstShotHit: (headHit || bodyHit) && !dropped,
+      droppedByPacketLoss: dropped,
+      effectivePingMs
+    };
+
+    // Simulate weapon recoil kick on camera
+    yawPitchRef.current.pitch = Math.min(0.65, yawPitchRef.current.pitch + weapon.recoilKickFactor * 0.018);
+
+    window.setTimeout(() => {
+      if (dropped) {
+        setFeedbackBanner(`PACKET DROPPED (${effectivePingMs} ms simulated RTT)`);
+      } else if (trial.headAligned) {
+        setFeedbackBanner(`HEAD ALIGNED! (${effectivePingMs} ms RTT • dev ${trial.aimDeviationDeg}°)`);
+      } else if (bodyHit) {
+        setFeedbackBanner(`BODY HIT — Undershot by ${undershootDeg}° (${effectivePingMs} ms RTT)`);
+      } else if (overshootDeg > undershootDeg) {
+        setFeedbackBanner(`OVERSHOT above head by ${overshootDeg}° (${effectivePingMs} ms RTT)`);
+      } else {
+        setFeedbackBanner(`UNDERSHOT below head by ${undershootDeg}° (${effectivePingMs} ms RTT)`);
+      }
+      onManualTrial(trial);
+    }, Math.min(300, effectivePingMs));
+  };
+
+  const handleRecenter = () => {
+    yawPitchRef.current = { yaw: 0, pitch: 0.03 };
+    setDragTrail([]);
+    setFeedbackBanner('Camera centered');
+  };
+
+  const trailSvg =
+    dragTrail.length > 1
+      ? dragTrail.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+      : '';
+
+  return (
+    <div className="space-y-3">
+      <div className="relative h-80 w-full overflow-hidden rounded-2xl border border-lab-border bg-lab-bg sm:h-96">
+        <div
+          ref={mountRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          style={{ touchAction: 'none' }}
+          className="h-full w-full cursor-crosshair select-none"
+        />
+
+        {/* Drag Trail Overlay */}
+        {trailSvg && (
+          <svg className="pointer-events-none absolute inset-0 h-full w-full">
+            <path d={trailSvg} stroke="#00e5ff" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+          </svg>
+        )}
+
+        {/* Center Crosshair */}
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div
+            className={`flex h-8 w-8 items-center justify-center rounded-full border-2 transition-colors ${
+              headAlignedNow
+                ? 'border-lab-red bg-lab-red/20 shadow-[0_0_12px_rgba(255,42,75,0.7)]'
+                : 'border-lab-cyan/70'
+            }`}
+          >
+            <div className={`h-1.5 w-1.5 rounded-full ${headAlignedNow ? 'bg-lab-red' : 'bg-white'}`} />
+          </div>
+        </div>
+
+        {/* Top HUD Status */}
+        <div className="pointer-events-none absolute left-3 right-3 top-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="rounded bg-black/75 px-2.5 py-1 font-mono text-[11px] text-white">
+            {weapon.name} • {scopeKey} ({sensitivityProfile.values[scopeKey]}) • {scenario.network.latencyMs}ms
+          </span>
+          <span
+            className={`rounded px-2.5 py-1 font-mono text-[11px] font-semibold ${
+              headAlignedNow ? 'bg-lab-red/85 text-white' : 'bg-black/75 text-lab-cyan'
+            }`}
+          >
+            {feedbackBanner}
+          </span>
+        </div>
+
+        {/* On-Screen Controls for Phone */}
+        <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={handleRecenter}
+            className="inline-flex items-center gap-1 rounded-lg border border-lab-border bg-black/75 px-3 py-2 font-mono text-xs text-zinc-200 backdrop-blur"
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> Center
+          </button>
+          <button
+            type="button"
+            onClick={handleFire}
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-lab-red bg-lab-red/85 px-5 py-3 font-mono text-xs font-bold text-white shadow-[0_0_20px_rgba(255,42,75,0.5)] active:scale-95"
+          >
+            <Crosshair className="h-4 w-4" /> FIRE
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
