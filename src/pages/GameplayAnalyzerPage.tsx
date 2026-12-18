@@ -1,4 +1,3 @@
-<<<FILE:src/pages/GameplayAnalyzerPage.tsx>>>
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
