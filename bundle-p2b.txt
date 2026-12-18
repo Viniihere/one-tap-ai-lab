@@ -1,0 +1,1116 @@
+<<<FILE:src/engines/playerIntelligence/conflictDetector.ts>>>
+import type {
+  FingerAssignment,
+  FingerId,
+  HudButton,
+  HudLayout,
+  PlaystyleClaw
+} from '../../types';
+
+export interface ControlConflict {
+  id: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  area: 'FINGER_MAPPING' | 'HUD_GEOMETRY';
+  title: string;
+  detail: string;
+  suggestion: string;
+}
+
+function isLeftFinger(f: FingerId): boolean {
+  return f === 'LEFT_THUMB' || f === 'LEFT_INDEX' || f === 'LEFT_MIDDLE';
+}
+
+function isRightFinger(f: FingerId): boolean {
+  return f === 'RIGHT_THUMB' || f === 'RIGHT_INDEX';
+}
+
+export function analyzeControlConflicts(params: {
+  playstyle: PlaystyleClaw;
+  fingerMapping: FingerAssignment[];
+  hudLayout: HudLayout | null;
+}): ControlConflict[] {
+  const { playstyle, fingerMapping, hudLayout } = params;
+  const conflicts: ControlConflict[] = [];
+
+  const actionOwners = new Map<string, FingerId[]>();
+  for (const entry of fingerMapping) {
+    for (const raw of entry.actions) {
+      const normalized = raw.trim().toLowerCase();
+      if (!normalized) continue;
+      const list = actionOwners.get(normalized) ?? [];
+      list.push(entry.finger);
+      actionOwners.set(normalized, list);
+    }
+
+    if (entry.actions.length >= 4 && entry.finger === 'RIGHT_THUMB') {
+      conflicts.push({
+        id: 'rt_overload',
+        severity: 'MEDIUM',
+        area: 'FINGER_MAPPING',
+        title: 'Right Thumb Overloaded During Aim Drag',
+        detail: `RIGHT THUMB currently handles ${entry.actions.length} tasks (${entry.actions.join(', ')}).`,
+        suggestion:
+          'Keep RIGHT THUMB focused on Fire + drag aim, and offload Scope or Gloo Wall to LEFT INDEX in 4-finger claw.'
+      });
+    }
+  }
+
+  for (const [action, owners] of actionOwners.entries()) {
+    if (owners.length > 1) {
+      conflicts.push({
+        id: `dup_${action}`,
+        severity: 'LOW',
+        area: 'FINGER_MAPPING',
+        title: `Duplicate Action Assignment: "${action}"`,
+        detail: `Assigned to multiple fingers (${owners.map((o) => o.replace('_', ' ')).join(', ')}).`,
+        suggestion: 'Keep one primary finger per combat action unless intentionally dual-binding Fire/Switch.'
+      });
+    }
+  }
+
+  const rt = fingerMapping.find((m) => m.finger === 'RIGHT_THUMB')?.actions.join(' ').toLowerCase() ?? '';
+  if (playstyle === '4-finger-claw' && rt.includes('scope') && rt.includes('fire')) {
+    conflicts.push({
+      id: 'rt_fire_scope_conflict',
+      severity: 'HIGH',
+      area: 'FINGER_MAPPING',
+      title: 'Fire & Scope Competing on Right Thumb',
+      detail: 'Pressing Scope and dragging Fire with the same thumb slows quick-scope one-taps.',
+      suggestion: 'Keep Scope on LEFT INDEX (your default 4-finger claw setup) so RIGHT THUMB never leaves the drag zone.'
+    });
+  }
+
+  if (hudLayout) {
+    if (hudLayout.overlaps.length > 0) {
+      const btnMap = new Map<string, HudButton>(hudLayout.buttons.map((b) => [b.id, b]));
+      for (const ov of hudLayout.overlaps) {
+        const a = btnMap.get(ov.aId);
+        const b = btnMap.get(ov.bId);
+        if (!a || !b) continue;
+        conflicts.push({
+          id: `ov_${ov.aId}_${ov.bId}`,
+          severity: ov.overlapRatio > 0.35 ? 'HIGH' : 'MEDIUM',
+          area: 'HUD_GEOMETRY',
+          title: `Overlapping HUD Controls: ${a.label} & ${b.label}`,
+          detail: `Estimated ${Math.round(ov.overlapRatio * 100)}% bounding overlap on your HUD layout.`,
+          suggestion: 'Separate these controls in HUD Studio or reduce button size to prevent accidental mistouches.'
+        });
+      }
+    }
+
+    for (const btn of hudLayout.buttons) {
+      if (isLeftFinger(btn.assignedFinger) && btn.xPercent > 65) {
+        conflicts.push({
+          id: `reach_left_${btn.id}`,
+          severity: 'MEDIUM',
+          area: 'HUD_GEOMETRY',
+          title: `${btn.label} Positioned Far Right for ${btn.assignedFinger.replace('_', ' ')}`,
+          detail: `Located at X=${Math.round(btn.xPercent)}% while assigned to a left-hand finger.`,
+          suggestion: 'Move the button below X=45% or reassign it to RIGHT THUMB / RIGHT INDEX.'
+        });
+      }
+      if (isRightFinger(btn.assignedFinger) && btn.xPercent < 35) {
+        conflicts.push({
+          id: `reach_right_${btn.id}`,
+          severity: 'MEDIUM',
+          area: 'HUD_GEOMETRY',
+          title: `${btn.label} Positioned Far Left for ${btn.assignedFinger.replace('_', ' ')}`,
+          detail: `Located at X=${Math.round(btn.xPercent)}% while assigned to a right-hand finger.`,
+          suggestion: 'Move the button above X=55% or reassign it to LEFT THUMB / LEFT INDEX.'
+        });
+      }
+      if (btn.type === 'FIRE' && (btn.sizePercent < 30 || btn.sizePercent > 68)) {
+        conflicts.push({
+          id: 'fire_size_extreme',
+          severity: 'LOW',
+          area: 'HUD_GEOMETRY',
+          title: `Fire Button Size Extreme (${Math.round(btn.sizePercent)}%)`,
+          detail:
+            btn.sizePercent < 30
+              ? 'Very small fire button increases missed initial taps during panic flicks.'
+              : 'Oversized fire button can compress vertical drag headroom at the bottom-right corner.',
+          suggestion: 'Most consistent one-tap layouts test between 38% and 52% size.'
+        });
+      }
+    }
+  }
+
+  return conflicts;
+}
+<<<FILE:src/engines/hud/hudAnalyzer.ts>>>
+import type {
+  FingerId,
+  HudButton,
+  HudControlType,
+  HudLayout,
+  HudOverlap
+} from '../../types';
+
+export async function compressScreenshotFile(
+  file: File
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not decode HUD image file.'));
+      el.src = objectUrl;
+    });
+
+    const maxWidth = 1080;
+    const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context unavailable.');
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+    return { dataUrl, width, height };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function guessControlByPosition(
+  xPercent: number,
+  yPercent: number
+): { type: HudControlType; label: string; finger: FingerId } {
+  if (xPercent >= 68 && yPercent >= 56) {
+    return { type: 'FIRE', label: 'Fire Button?', finger: 'RIGHT_THUMB' };
+  }
+  if (xPercent >= 78 && yPercent < 56 && yPercent >= 25) {
+    return { type: 'JUMP', label: 'Jump / Crouch?', finger: 'RIGHT_THUMB' };
+  }
+  if (xPercent <= 30 && yPercent >= 52) {
+    return { type: 'JOYSTICK', label: 'Joystick / Medkit?', finger: 'LEFT_THUMB' };
+  }
+  if (xPercent <= 32 && yPercent < 42) {
+    return { type: 'GLOO_WALL', label: 'Gloo / Scope?', finger: 'LEFT_INDEX' };
+  }
+  if (xPercent > 32 && xPercent < 68 && yPercent < 25) {
+    return { type: 'WEAPON_SWITCH', label: 'Weapon Slot?', finger: 'LEFT_MIDDLE' };
+  }
+  return { type: 'CUSTOM', label: 'Control Hotspot', finger: xPercent < 50 ? 'LEFT_THUMB' : 'RIGHT_THUMB' };
+}
+
+function mapOcrKeyword(text: string, xPercent: number, yPercent: number): {
+  type: HudControlType;
+  label: string;
+  finger: FingerId;
+} | null {
+  const upper = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!upper || upper.length < 2) return null;
+
+  if (upper.includes('FIRE') || upper.includes('SHOOT')) {
+    return {
+      type: xPercent < 45 ? 'LEFT_FIRE' : 'FIRE',
+      label: xPercent < 45 ? 'Left Fire' : 'Fire Button',
+      finger: xPercent < 45 ? 'LEFT_INDEX' : 'RIGHT_THUMB'
+    };
+  }
+  if (upper.includes('SCOPE') || upper.includes('AIM')) {
+    return { type: 'SCOPE', label: 'Scope', finger: 'LEFT_INDEX' };
+  }
+  if (upper.includes('GLOO') || upper.includes('WALL')) {
+    return { type: 'GLOO_WALL', label: 'Gloo Wall', finger: 'LEFT_INDEX' };
+  }
+  if (upper.includes('MED') || upper.includes('HP')) {
+    return { type: 'MEDKIT', label: 'Medkit', finger: 'LEFT_THUMB' };
+  }
+  if (upper.includes('BAG') || upper.includes('PACK')) {
+    return { type: 'BACKPACK', label: 'Backpack', finger: 'LEFT_THUMB' };
+  }
+  if (upper.includes('JUMP')) {
+    return { type: 'JUMP', label: 'Jump', finger: 'RIGHT_THUMB' };
+  }
+  if (upper.includes('CROUCH') || upper.includes('SIT')) {
+    return { type: 'CROUCH', label: 'Crouch', finger: 'RIGHT_THUMB' };
+  }
+  if (upper.includes('SPRINT') || upper.includes('RUN')) {
+    return { type: 'SPRINT', label: 'Sprint', finger: 'LEFT_THUMB' };
+  }
+  if (upper.includes('RELOAD')) {
+    return { type: 'RELOAD', label: 'Reload', finger: 'RIGHT_THUMB' };
+  }
+  if (
+    ['M1887', 'MP40', 'UMP', 'SCAR', 'AWM', 'M82B', 'DEAGLE', 'DESERT', 'AC80', 'GROZA', 'TROGON'].some(
+      (w) => upper.includes(w)
+    )
+  ) {
+    return {
+      type: yPercent < 30 ? 'PRIMARY_WEAPON' : 'WEAPON_SWITCH',
+      label: `Weapon (${upper.slice(0, 8)})`,
+      finger: 'RIGHT_THUMB'
+    };
+  }
+  return null;
+}
+
+export async function detectHudButtonsLocally(
+  dataUrl: string,
+  onProgress?: (status: string) => void
+): Promise<{
+  buttons: HudButton[];
+  ocrAttempted: boolean;
+  ocrWordCount: number;
+  notes: string;
+}> {
+  onProgress?.('Scanning HUD contrast & icon hotspots locally...');
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Failed loading HUD preview image.'));
+    el.src = dataUrl;
+  });
+
+  // 1. Local Canvas Edge/Contrast Hotspot Grid Scan
+  const gw = 180;
+  const gh = Math.max(80, Math.round((img.height / img.width) * gw));
+  const canvas = document.createElement('canvas');
+  canvas.width = gw;
+  canvas.height = gh;
+  const ctx = canvas.getContext('2d');
+  const candidates: HudButton[] = [];
+
+  if (ctx) {
+    ctx.drawImage(img, 0, 0, gw, gh);
+    const { data } = ctx.getImageData(0, 0, gw, gh);
+    const lum = new Float32Array(gw * gh);
+    for (let i = 0; i < gw * gh; i += 1) {
+      const idx = i * 4;
+      lum[i] = data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114;
+    }
+
+    const cellSize = 10;
+    const cols = Math.floor(gw / cellSize);
+    const rows = Math.floor(gh / cellSize);
+    const hotspots: { xPct: number; yPct: number; energy: number; opacityPct: number }[] = [];
+
+    for (let r = 1; r < rows - 1; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const xPct = ((c + 0.5) * cellSize * 100) / gw;
+        const yPct = ((r + 0.5) * cellSize * 100) / gh;
+        // Skip central crosshair zone & top Android status strip
+        if (yPct < 10) continue;
+        if (xPct > 35 && xPct < 65 && yPct > 28 && yPct < 75) continue;
+
+        let edgeSum = 0;
+        let brightPixels = 0;
+        let count = 0;
+        for (let py = r * cellSize; py < (r + 1) * cellSize; py += 1) {
+          for (let px = c * cellSize; px < (c + 1) * cellSize; px += 1) {
+            const p = py * gw + px;
+            const gx = px + 1 < gw ? Math.abs(lum[p + 1] - lum[p]) : 0;
+            const gy = py + 1 < gh ? Math.abs(lum[p + gw] - lum[p]) : 0;
+            edgeSum += gx + gy;
+            if (lum[p] > 175) brightPixels += 1;
+            count += 1;
+          }
+        }
+        const meanEdge = edgeSum / Math.max(1, count);
+        const brightRatio = brightPixels / Math.max(1, count);
+        if (meanEdge > 24 && brightRatio > 0.08 && brightRatio < 0.85) {
+          hotspots.push({
+            xPct: Number(xPct.toFixed(1)),
+            yPct: Number(yPct.toFixed(1)),
+            energy: meanEdge,
+            opacityPct: Math.min(95, Math.max(25, Math.round(35 + brightRatio * 75)))
+          });
+        }
+      }
+    }
+
+    hotspots.sort((a, b) => b.energy - a.energy);
+    for (const hs of hotspots) {
+      const tooClose = candidates.some(
+        (existing) => Math.hypot(existing.xPercent - hs.xPct, existing.yPercent - hs.yPct) < 11
+      );
+      if (tooClose) continue;
+      const guess = guessControlByPosition(hs.xPct, hs.yPct);
+      candidates.push({
+        id: `hud_cv_${candidates.length + 1}_${Date.now().toString(36).slice(-3)}`,
+        type: guess.type,
+        label: guess.label,
+        xPercent: hs.xPct,
+        yPercent: hs.yPct,
+        sizePercent: guess.type === 'JOYSTICK' ? 52 : 42,
+        opacityPercent: hs.opacityPct,
+        assignedFinger: guess.finger,
+        detectionSource: 'CV_HOTSPOT',
+        confidence: Number(Math.min(0.72, 0.38 + hs.energy / 120).toFixed(2))
+      });
+      if (candidates.length >= 12) break;
+    }
+  }
+
+  // 2. Local Tesseract.js OCR Pass
+  let ocrAttempted = false;
+  let ocrWordCount = 0;
+  let ocrNote = 'Local CV edge scan completed.';
+
+  try {
+    onProgress?.('Running local Tesseract.js OCR text scan...');
+    const { createWorker } = await import('tesseract.js');
+    ocrAttempted = true;
+    const worker = await createWorker('eng');
+    try {
+      const { data } = await worker.recognize(dataUrl, {}, { blocks: true });
+      const words = (data.blocks ?? []).flatMap((b) =>
+        b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words))
+      );
+      ocrWordCount = words.length;
+
+      for (const word of words) {
+        if (word.confidence < 35) continue;
+        const cxPct = Number((((word.bbox.x0 + word.bbox.x1) / 2 / img.width) * 100).toFixed(1));
+        const cyPct = Number((((word.bbox.y0 + word.bbox.y1) / 2 / img.height) * 100).toFixed(1));
+        const mapped = mapOcrKeyword(word.text, cxPct, cyPct);
+        if (!mapped) continue;
+
+        const nearby = candidates.find(
+          (c) => Math.hypot(c.xPercent - cxPct, c.yPercent - cyPct) < 12
+        );
+        if (nearby) {
+          nearby.type = mapped.type;
+          nearby.label = mapped.label;
+          nearby.assignedFinger = mapped.finger;
+          nearby.detectionSource = 'OCR_TEXT';
+          nearby.confidence = Number(Math.min(0.95, word.confidence / 100).toFixed(2));
+        } else {
+          candidates.push({
+            id: `hud_ocr_${candidates.length + 1}_${Date.now().toString(36).slice(-3)}`,
+            type: mapped.type,
+            label: mapped.label,
+            xPercent: cxPct,
+            yPercent: cyPct,
+            sizePercent: 44,
+            opacityPercent: 55,
+            assignedFinger: mapped.finger,
+            detectionSource: 'OCR_TEXT',
+            confidence: Number((word.confidence / 100).toFixed(2))
+          });
+        }
+      }
+      ocrNote = `Local OCR read ${ocrWordCount} text tokens & CV found ${candidates.length} candidate controls. Verify icon types manually.`;
+    } finally {
+      await worker.terminate();
+    }
+  } catch {
+    ocrNote =
+      'Offline or OCR worker unavailable; used local Canvas CV hotspot scan only. Drag & label icon controls manually.';
+  }
+
+  return { buttons: candidates, ocrAttempted, ocrWordCount, notes: ocrNote };
+}
+
+export function detectHudOverlaps(buttons: HudButton[]): HudOverlap[] {
+  const overlaps: HudOverlap[] = [];
+  for (let i = 0; i < buttons.length; i += 1) {
+    for (let j = i + 1; j < buttons.length; j += 1) {
+      const a = buttons[i];
+      const b = buttons[j];
+      const rA = Math.max(2.5, a.sizePercent * 0.085);
+      const rB = Math.max(2.5, b.sizePercent * 0.085);
+      const dist = Math.hypot(a.xPercent - b.xPercent, a.yPercent - b.yPercent);
+      const minDist = rA + rB;
+      if (dist < minDist) {
+        const ratio = Number(((minDist - dist) / minDist).toFixed(2));
+        overlaps.push({ aId: a.id, bId: b.id, overlapRatio: ratio });
+      }
+    }
+  }
+  return overlaps;
+}
+
+export function createFourFingerClawTemplate(
+  playerId: string,
+  name = 'NP2 4-Finger Claw Starter Layout'
+): HudLayout {
+  const now = new Date().toISOString();
+  const buttons: HudButton[] = [
+    { id: 'btn_fire', type: 'FIRE', label: 'Fire', xPercent: 83, yPercent: 74, sizePercent: 43, opacityPercent: 60, assignedFinger: 'RIGHT_THUMB', detectionSource: 'MANUAL', confidence: 1 },
+    { id: 'btn_joy', type: 'JOYSTICK', label: 'Joystick', xPercent: 14, yPercent: 74, sizePercent: 52, opacityPercent: 45, assignedFinger: 'LEFT_THUMB', detectionSource: 'MANUAL', confidence: 1 },
+    { id: 'btn_sprint', type: 'SPRINT', label: 'Sprint', xPercent: 14, yPercent: 45, sizePercent: 38, opacityPercent: 50, assignedFinger: 'LEFT_THUMB', detectionSource: 'MANUAL', confidence: 1 },
+    { id: 'btn_med', type: 'MEDKIT', label: 'Medkit', xPercent: 25, yPercent: 83, sizePercent: 36, opacityPercent: 55, assignedFinger: 'LEFT_THUMB', detectionSource: 'MANUAL', confidence: 1 },
+    { id: 'btn_bag', type: 'BACKPACK', label: 'Backpack', xPercent: 7, yPercent: 62, sizePercent: 35, opacityPercent: 55, assignedFinger: 'LEFT_THUMB', detectionSource: 'MANUAL', confidence: 1 },
+    { id: 'btn_gloo', type: 'GLOO_WALL', label: 'One-Touch Gloo', xPercent: 21, yPercent: 24, sizePercent: 48, opacityPercent: 70, assignedFinger: 'LEFT_INDEX', detectionSource: 'MANUAL', confidence: 1 },
+    { id: 'btn_scope', type: 'SCOPE', label: 'Scope', xPercent: 11, yPercent: 22, sizePercent: 46, opacityPercent: 70, assignedFinger: 'LEFT_INDEX', detectionSource: 'MANUAL', confidence: 1 },
+    { id: 'btn_qws', type: 'WEAPON_SWITCH', label: 'Quick Weapon Switch', xPercent: 30, yPercent: 18, sizePercent: 42, opacityPercent: 65, assignedFinger: 'LEFT_MIDDLE', detectionSource: 'MANUAL', confidence: 1 },
+    { id: 'btn_guns', type: 'PRIMARY_WEAPON', label: 'Gun Slots', xPercent: 86, yPercent: 18, sizePercent: 46, opacityPercent: 75, assignedFinger: 'RIGHT_THUMB', detectionSource: 'MANUAL', confidence: 1 },
+    { id: 'btn_jump', type: 'JUMP', label: 'Jump', xPercent: 91, yPercent: 56, sizePercent: 40, opacityPercent: 60, assignedFinger: 'RIGHT_THUMB', detectionSource: 'MANUAL', confidence: 1 },
+    { id: 'btn_crouch', type: 'CROUCH', label: 'Crouch', xPercent: 73, yPercent: 84, sizePercent: 40, opacityPercent: 60, assignedFinger: 'RIGHT_THUMB', detectionSource: 'MANUAL', confidence: 1 }
+  ];
+
+  return {
+    id: `hud_${Date.now()}`,
+    playerId,
+    name,
+    aspectRatioLabel: '20:9',
+    screenshotDataUrl: null,
+    buttons,
+    overlaps: detectHudOverlaps(buttons),
+    createdAt: now,
+    updatedAt: now
+  };
+}
+
+export function compareHudLayouts(a: HudLayout, b: HudLayout): {
+  buttonCountA: number;
+  buttonCountB: number;
+  overlapsA: number;
+  overlapsB: number;
+  fireBtnA: HudButton | null;
+  fireBtnB: HudButton | null;
+  fireSizeDelta: number | null;
+  fireDistanceShiftPct: number | null;
+} {
+  const fireA = a.buttons.find((btn) => btn.type === 'FIRE') ?? null;
+  const fireB = b.buttons.find((btn) => btn.type === 'FIRE') ?? null;
+
+  return {
+    buttonCountA: a.buttons.length,
+    buttonCountB: b.buttons.length,
+    overlapsA: a.overlaps.length,
+    overlapsB: b.overlaps.length,
+    fireBtnA: fireA,
+    fireBtnB: fireB,
+    fireSizeDelta: fireA && fireB ? Math.round(fireB.sizePercent - fireA.sizePercent) : null,
+    fireDistanceShiftPct:
+      fireA && fireB
+        ? Number(Math.hypot(fireB.xPercent - fireA.xPercent, fireB.yPercent - fireA.yPercent).toFixed(1))
+        : null
+  };
+}
+<<<FILE:src/hooks/useLabStore.tsx>>>
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  dbClearAll,
+  dbDelete,
+  dbGetAll,
+  dbPut,
+  exportAllLabData,
+  importLabBundle,
+  loadPreferences,
+  savePreferences
+} from '../database/indexedDb';
+import { buildInitialSeed } from '../database/seedData';
+import { calculateDeviceConfidence, createGenericDevice } from '../engines/deviceIntelligence/presets';
+import {
+  mergeCalibrationIntoFingerprint,
+  summarizeCalibrationTrials
+} from '../engines/deviceIntelligence/touchCalibration';
+import { detectHudOverlaps } from '../engines/hud/hudAnalyzer';
+import { buildHistoryEntry, sanitizeSensitivityValues } from '../engines/sensitivityOptimizer/sensitivityService';
+import type {
+  BrowserProbeSnapshot,
+  DeviceProfile,
+  FingerAssignment,
+  HudLayout,
+  LabExportBundle,
+  PlaystyleClaw,
+  PlayerProfile,
+  SensitivityHistoryEntry,
+  SensitivityProfile,
+  TouchCalibrationSession,
+  TouchCalibrationTrial
+} from '../types';
+
+interface LabContextValue {
+  ready: boolean;
+  error: string | null;
+  players: PlayerProfile[];
+  devices: DeviceProfile[];
+  sensitivityProfiles: SensitivityProfile[];
+  sensitivityHistory: SensitivityHistoryEntry[];
+  touchCalibrations: TouchCalibrationSession[];
+  hudLayouts: HudLayout[];
+  activePlayer: PlayerProfile | null;
+  activeDevice: DeviceProfile | null;
+  activeSensitivityProfile: SensitivityProfile | null;
+  activeHudLayout: HudLayout | null;
+  switchPlayer: (playerId: string) => void;
+  createPlayerProfile: (input: {
+    callsign: string;
+    playstyle: PlaystyleClaw;
+    brand: string;
+    model: string;
+    ramGb: number;
+    storageGb: number;
+  }) => Promise<void>;
+  updateDeviceProfile: (device: DeviceProfile) => Promise<void>;
+  attachBrowserProbe: (deviceId: string, snapshot: BrowserProbeSnapshot) => Promise<void>;
+  saveTouchCalibrationSession: (trials: TouchCalibrationTrial[]) => Promise<TouchCalibrationSession | null>;
+  saveHudLayout: (layout: HudLayout) => Promise<void>;
+  setActiveHudLayout: (layoutId: string) => Promise<void>;
+  deleteHudLayout: (layoutId: string) => Promise<void>;
+  updateFingerMapping: (mapping: FingerAssignment[], playstyle?: PlaystyleClaw) => Promise<void>;
+  setActiveSensitivityProfile: (profileId: string) => Promise<void>;
+  saveSensitivityChanges: (
+    profile: SensitivityProfile,
+    reason: string,
+    changeType?: SensitivityHistoryEntry['changeType']
+  ) => Promise<void>;
+  cloneSensitivityProfile: (sourceId: string, newName: string) => Promise<void>;
+  deleteSensitivityProfile: (profileId: string) => Promise<void>;
+  rollbackToHistoryEntry: (entryId: string) => Promise<void>;
+  exportBundle: () => Promise<LabExportBundle>;
+  importBundle: (bundle: LabExportBundle) => Promise<void>;
+  resetLabToSeed: () => Promise<void>;
+}
+
+const LabContext = createContext<LabContextValue | null>(null);
+
+export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [players, setPlayers] = useState<PlayerProfile[]>([]);
+  const [devices, setDevices] = useState<DeviceProfile[]>([]);
+  const [sensitivityProfiles, setSensitivityProfiles] = useState<SensitivityProfile[]>([]);
+  const [sensitivityHistory, setSensitivityHistory] = useState<SensitivityHistoryEntry[]>([]);
+  const [touchCalibrations, setTouchCalibrations] = useState<TouchCalibrationSession[]>([]);
+  const [hudLayouts, setHudLayouts] = useState<HudLayout[]>([]);
+  const [activePlayerId, setActivePlayerId] = useState<string>('');
+
+  const hydrate = useCallback(async () => {
+    try {
+      let [p, d, sp, sh, tc, hl] = await Promise.all([
+        dbGetAll<PlayerProfile>('players'),
+        dbGetAll<DeviceProfile>('devices'),
+        dbGetAll<SensitivityProfile>('sensitivityProfiles'),
+        dbGetAll<SensitivityHistoryEntry>('sensitivityHistory'),
+        dbGetAll<TouchCalibrationSession>('touchCalibrations'),
+        dbGetAll<HudLayout>('hudLayouts')
+      ]);
+
+      if (p.length === 0) {
+        const seed = buildInitialSeed();
+        await dbPut('devices', seed.device);
+        await dbPut('players', seed.player);
+        for (const prof of seed.sensitivityProfiles) await dbPut('sensitivityProfiles', prof);
+        for (const hist of seed.sensitivityHistory) await dbPut('sensitivityHistory', hist);
+        p = [seed.player];
+        d = [seed.device];
+        sp = seed.sensitivityProfiles;
+        sh = seed.sensitivityHistory;
+      }
+
+      const prefs = loadPreferences();
+      const chosenPlayerId =
+        prefs && p.some((item) => item.id === prefs.activePlayerId)
+          ? prefs.activePlayerId
+          : p[0].id;
+
+      savePreferences({
+        freeModeLocked: true,
+        paidIntegrationsEnabled: false,
+        activePlayerId: chosenPlayerId
+      });
+
+      setPlayers(p);
+      setDevices(d);
+      setSensitivityProfiles(sp);
+      setSensitivityHistory(
+        [...sh].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      );
+      setTouchCalibrations(
+        [...tc].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      );
+      setHudLayouts(
+        [...hl].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+      );
+      setActivePlayerId(chosenPlayerId);
+      setReady(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed initializing local database');
+      setReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
+  const activePlayer = players.find((p) => p.id === activePlayerId) ?? players[0] ?? null;
+  const activeDevice = activePlayer
+    ? devices.find((d) => d.id === activePlayer.deviceId) ?? null
+    : null;
+  const activeSensitivityProfile = activePlayer
+    ? sensitivityProfiles.find((s) => s.id === activePlayer.activeSensitivityProfileId) ?? null
+    : null;
+  const activeHudLayout = activePlayer
+    ? hudLayouts.find((h) => h.id === activePlayer.activeHudLayoutId) ??
+      hudLayouts.find((h) => h.playerId === activePlayer.id) ??
+      null
+    : null;
+
+  const switchPlayer = useCallback((playerId: string) => {
+    setActivePlayerId(playerId);
+    savePreferences({
+      freeModeLocked: true,
+      paidIntegrationsEnabled: false,
+      activePlayerId: playerId
+    });
+  }, []);
+
+  const createPlayerProfile = useCallback(
+    async (input: {
+      callsign: string;
+      playstyle: PlaystyleClaw;
+      brand: string;
+      model: string;
+      ramGb: number;
+      storageGb: number;
+    }) => {
+      const now = new Date().toISOString();
+      const deviceId = `dev_${Date.now()}`;
+      const playerId = `ply_${Date.now()}`;
+      const sensiId = `sen_${Date.now()}`;
+
+      const rawDevice = createGenericDevice(
+        deviceId,
+        `${input.brand} ${input.model} — ${input.ramGb}GB`,
+        input.brand,
+        input.model
+      );
+      rawDevice.ramGb = { value: input.ramGb, provenance: 'USER_ENTERED' };
+      rawDevice.storageGb = { value: input.storageGb, provenance: 'USER_ENTERED' };
+      rawDevice.confidenceScore = calculateDeviceConfidence(rawDevice);
+
+      const defaultSensi: SensitivityProfile = {
+        id: sensiId,
+        playerId,
+        name: `${input.callsign} Starting Baseline`,
+        tag: 'CURRENT',
+        gameVersion: 'OB56',
+        scaleMax: 200,
+        values: {
+          general: input.ramGb >= 8 ? 165 : 180,
+          redDot: input.ramGb >= 8 ? 168 : 182,
+          scope2x: 150,
+          scope4x: 135,
+          sniperScope: 80,
+          freeLook: 130
+        },
+        additionalSettings: {
+          aimPrecision: 'Default',
+          leftFireButton: 'Scope Only',
+          holdFireToScope: false,
+          quickWeaponSwitch: true,
+          quickReload: false,
+          glooWallSmartThrow: true,
+          fireButtonSizePercent: 44,
+          graphicsQuality: input.ramGb >= 8 ? 'Ultra' : 'Smooth',
+          fpsSetting: 'High',
+          highResEnabled: input.ramGb >= 8,
+          shadowEnabled: false
+        },
+        dpiSmallestWidth: null,
+        dpiNotes: 'Default OS scaling.',
+        verifiedByGameplay: false,
+        notes: 'Initial profile created locally.',
+        createdAt: now,
+        updatedAt: now
+      };
+
+      const newPlayer: PlayerProfile = {
+        id: playerId,
+        callsign: input.callsign.trim(),
+        game: 'Free Fire MAX',
+        gameVersion: 'OB56 (0–200 Scale)',
+        playstyle: input.playstyle,
+        deviceId,
+        activeSensitivityProfileId: sensiId,
+        activeHudLayoutId: null,
+        preferredNetworkMs: { min: 50, max: 75 },
+        goals: ['Consistent one-tap headshots', 'Reduced overshooting'],
+        fingerMapping: [
+          { finger: 'RIGHT_THUMB', actions: ['Fire', 'Aim drag'] },
+          { finger: 'LEFT_THUMB', actions: ['Movement', 'Medkit'] },
+          { finger: 'LEFT_INDEX', actions: ['Scope', 'Gloo Wall'] }
+        ],
+        movementFingerprint: {
+          status: 'UNMEASURED',
+          sampleCount: 0,
+          avgDragSpeedPxPerSec: null,
+          typicalDragDistancePx: null,
+          shortSwipeAvgPx: null,
+          longSwipeAvgPx: null,
+          verticalSwipeSpeedPxPerSec: null,
+          horizontalSwipeSpeedPxPerSec: null,
+          diagonalSwipeSpeedPxPerSec: null,
+          calibrationConsistencyPct: null,
+          aimStabilityScore: null,
+          dominantAimIssue: null,
+          preferredEngagementRange: 'Mixed',
+          updatedAt: null
+        },
+        createdAt: now,
+        updatedAt: now
+      };
+
+      const hist = buildHistoryEntry({
+        playerId,
+        profile: defaultSensi,
+        previousValues: null,
+        previousFireButtonSize: null,
+        reason: 'New player profile created',
+        evidenceSummary: `Initial ${input.ramGb}GB RAM baseline on 0–200 scale.`,
+        changeType: 'CREATED'
+      });
+
+      await dbPut('devices', rawDevice);
+      await dbPut('players', newPlayer);
+      await dbPut('sensitivityProfiles', defaultSensi);
+      await dbPut('sensitivityHistory', hist);
+
+      setDevices((prev) => [...prev, rawDevice]);
+      setPlayers((prev) => [...prev, newPlayer]);
+      setSensitivityProfiles((prev) => [...prev, defaultSensi]);
+      setSensitivityHistory((prev) => [hist, ...prev]);
+      switchPlayer(playerId);
+    },
+    [switchPlayer]
+  );
+
+  const updateDeviceProfile = useCallback(async (updated: DeviceProfile) => {
+    const recomputed: DeviceProfile = {
+      ...updated,
+      confidenceScore: calculateDeviceConfidence(updated),
+      updatedAt: new Date().toISOString()
+    };
+    await dbPut('devices', recomputed);
+    setDevices((prev) => prev.map((d) => (d.id === recomputed.id ? recomputed : d)));
+  }, []);
+
+  const attachBrowserProbe = useCallback(
+    async (deviceId: string, snapshot: BrowserProbeSnapshot) => {
+      const target = devices.find((d) => d.id === deviceId);
+      if (!target) return;
+      const updated: DeviceProfile = {
+        ...target,
+        browserSnapshot: snapshot,
+        refreshRateHz:
+          target.refreshRateHz.provenance === 'VERIFIED_SPEC'
+            ? target.refreshRateHz
+            : {
+                value: snapshot.estimatedRefreshRateHz,
+                provenance: snapshot.estimatedRefreshRateHz ? 'BROWSER_MEASURED' : 'UNKNOWN'
+              },
+        updatedAt: new Date().toISOString()
+      };
+      updated.confidenceScore = calculateDeviceConfidence(updated);
+      await dbPut('devices', updated);
+      setDevices((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+    },
+    [devices]
+  );
+
+  const saveTouchCalibrationSession = useCallback(
+    async (trials: TouchCalibrationTrial[]) => {
+      if (!activePlayer || !activeDevice || trials.length === 0) return null;
+      const summary = summarizeCalibrationTrials(trials);
+      const session: TouchCalibrationSession = {
+        id: `tcal_${Date.now()}`,
+        playerId: activePlayer.id,
+        deviceId: activeDevice.id,
+        trials,
+        summary,
+        createdAt: new Date().toISOString()
+      };
+
+      const allPlayerTrials = [
+        ...touchCalibrations.filter((c) => c.playerId === activePlayer.id).flatMap((c) => c.trials),
+        ...trials
+      ].slice(-60);
+      const combinedSummary = summarizeCalibrationTrials(allPlayerTrials);
+      const nextFingerprint = mergeCalibrationIntoFingerprint(
+        activePlayer.movementFingerprint,
+        allPlayerTrials,
+        combinedSummary
+      );
+
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        movementFingerprint: nextFingerprint,
+        updatedAt: new Date().toISOString()
+      };
+
+      await dbPut('touchCalibrations', session);
+      await dbPut('players', updatedPlayer);
+      setTouchCalibrations((prev) => [session, ...prev]);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      return session;
+    },
+    [activePlayer, activeDevice, touchCalibrations]
+  );
+
+  const saveHudLayout = useCallback(
+    async (layout: HudLayout) => {
+      const cleaned: HudLayout = {
+        ...layout,
+        overlaps: detectHudOverlaps(layout.buttons),
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('hudLayouts', cleaned);
+      setHudLayouts((prev) => {
+        const exists = prev.some((h) => h.id === cleaned.id);
+        return exists ? prev.map((h) => (h.id === cleaned.id ? cleaned : h)) : [cleaned, ...prev];
+      });
+
+      if (activePlayer && (!activePlayer.activeHudLayoutId || activePlayer.activeHudLayoutId === cleaned.id)) {
+        const updatedPlayer: PlayerProfile = {
+          ...activePlayer,
+          activeHudLayoutId: cleaned.id,
+          updatedAt: new Date().toISOString()
+        };
+        await dbPut('players', updatedPlayer);
+        setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      }
+    },
+    [activePlayer]
+  );
+
+  const setActiveHudLayout = useCallback(
+    async (layoutId: string) => {
+      if (!activePlayer) return;
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        activeHudLayoutId: layoutId,
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('players', updatedPlayer);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+    },
+    [activePlayer]
+  );
+
+  const deleteHudLayout = useCallback(
+    async (layoutId: string) => {
+      await dbDelete('hudLayouts', layoutId);
+      const remaining = hudLayouts.filter((h) => h.id !== layoutId);
+      setHudLayouts(remaining);
+      if (activePlayer && activePlayer.activeHudLayoutId === layoutId) {
+        const fallback = remaining.find((h) => h.playerId === activePlayer.id)?.id ?? null;
+        const updatedPlayer: PlayerProfile = {
+          ...activePlayer,
+          activeHudLayoutId: fallback,
+          updatedAt: new Date().toISOString()
+        };
+        await dbPut('players', updatedPlayer);
+        setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+      }
+    },
+    [hudLayouts, activePlayer]
+  );
+
+  const updateFingerMapping = useCallback(
+    async (mapping: FingerAssignment[], playstyle?: PlaystyleClaw) => {
+      if (!activePlayer) return;
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        fingerMapping: mapping,
+        playstyle: playstyle ?? activePlayer.playstyle,
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('players', updatedPlayer);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+    },
+    [activePlayer]
+  );
+
+  const setActiveSensitivityProfile = useCallback(
+    async (profileId: string) => {
+      if (!activePlayer) return;
+      const updatedPlayer: PlayerProfile = {
+        ...activePlayer,
+        activeSensitivityProfileId: profileId,
+        updatedAt: new Date().toISOString()
+      };
+      await dbPut('players', updatedPlayer);
+      setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
+    },
+    [activePlayer]
+  );
+
+  const saveSensitivityChanges = useCallback(
+    async (
+      profile: SensitivityProfile,
+      reason: string,
+      changeType: SensitivityHistoryEntry['changeType'] = 'MANUAL_EDIT'
+    ) => {
+      const existing = sensitivityProfiles.find((s) => s.id === profile.id) ?? null;
+      const sanitized: SensitivityProfile = {
+        ...profile,
+        values: sanitizeSensitivityValues(profile.values, profile.scaleMax),
+        updatedAt: new Date().toISOString()
+      };
+
+      const hist = buildHistoryEntry({
+        playerId: sanitized.playerId,
+        profile: sanitized,
+        previousValues: existing ? existing.values : null,
+        previousFireButtonSize: existing ? existing.additionalSettings.fireButtonSizePercent : null,
+        reason,
+        evidenceSummary: sanitized.verifiedByGameplay
+          ? 'Verified against uploaded gameplay'
+          : 'Pending virtual simulator & gameplay verification',
+        changeType
+      });
+
+      await dbPut('sensitivityProfiles', sanitized);
+      await dbPut('sensitivityHistory', hist);
+
+      setSensitivityProfiles((prev) => {
+        const exists = prev.some((s) => s.id === sanitized.id);
+        return exists
+          ? prev.map((s) => (s.id === sanitized.id ? sanitized : s))
+          : [...prev, sanitized];
+      });
+      setSensitivityHistory((prev) => [hist, ...prev]);
+    },
+    [sensitivityProfiles]
+  );
+
+  const cloneSensitivityProfile = useCallback(
+    async (sourceId: string, newName: string) => {
+      const source = sensitivityProfiles.find((s) => s.id === sourceId);
+      if (!source) return;
+      const now = new Date().toISOString();
+      const cloned: SensitivityProfile = {
+        ...source,
+        id: `sen_${Date.now()}`,
+        name: newName.trim() || `${source.name} (Copy)`,
+        tag: 'CUSTOM',
+        verifiedByGameplay: false,
+        createdAt: now,
+        updatedAt: now
+      };
+      const hist = buildHistoryEntry({
+        playerId: cloned.playerId,
+        profile: cloned,
+        previousValues: source.values,
+        previousFireButtonSize: source.additionalSettings.fireButtonSizePercent,
+        reason: `Cloned from "${source.name}"`,
+        evidenceSummary: 'Snapshot created before testing adjustments.',
+        changeType: 'CREATED'
+      });
+
+      await dbPut('sensitivityProfiles', cloned);
+      await dbPut('sensitivityHistory', hist);
+      setSensitivityProfiles((prev) => [...prev, cloned]);
+      setSensitivityHistory((prev) => [hist, ...prev]);
+      await setActiveSensitivityProfile(cloned.id);
+    },
+    [sensitivityProfiles, setActiveSensitivityProfile]
+  );
+
+  const deleteSensitivityProfile = useCallback(
+    async (profileId: string) => {
+      if (!activePlayer) return;
+      const playerProfiles = sensitivityProfiles.filter((s) => s.playerId === activePlayer.id);
+      if (playerProfiles.length <= 1) return;
+
+      await dbDelete('sensitivityProfiles', profileId);
+      const remaining = sensitivityProfiles.filter((s) => s.id !== profileId);
+      setSensitivityProfiles(remaining);
+
+      if (activePlayer.activeSensitivityProfileId === profileId) {
+        const nextProfile = remaining.find((s) => s.playerId === activePlayer.id);
+        if (nextProfile) await setActiveSensitivityProfile(nextProfile.id);
+      }
+    },
+    [activePlayer, sensitivityProfiles, setActiveSensitivityProfile]
+  );
+
+  const rollbackToHistoryEntry = useCallback(
+    async (entryId: string) => {
+      const entry = sensitivityHistory.find((h) => h.id === entryId);
+      if (!entry) return;
+      const targetProfile = sensitivityProfiles.find((s) => s.id === entry.profileId);
+      if (!targetProfile) return;
+
+      const restored: SensitivityProfile = {
+        ...targetProfile,
+        values: { ...entry.newValues },
+        additionalSettings: {
+          ...targetProfile.additionalSettings,
+          fireButtonSizePercent: entry.newFireButtonSize
+        },
+        updatedAt: new Date().toISOString()
+      };
+
+      await saveSensitivityChanges(
+        restored,
+        `Rollback to snapshot from ${new Date(entry.createdAt).toLocaleString()}`,
+        'ROLLBACK'
+      );
+      await setActiveSensitivityProfile(restored.id);
+    },
+    [sensitivityHistory, sensitivityProfiles, saveSensitivityChanges, setActiveSensitivityProfile]
+  );
+
+  const exportBundle = useCallback(() => exportAllLabData(), []);
+  const importBundle = useCallback(
+    async (bundle: LabExportBundle) => {
+      await importLabBundle(bundle);
+      await hydrate();
+    },
+    [hydrate]
+  );
+  const resetLabToSeed = useCallback(async () => {
+    await dbClearAll();
+    localStorage.clear();
+    await hydrate();
+  }, [hydrate]);
+
+  return (
+    <LabContext.Provider
+      value={{
+        ready,
+        error,
+        players,
+        devices,
+        sensitivityProfiles,
+        sensitivityHistory,
+        touchCalibrations,
+        hudLayouts,
+        activePlayer,
+        activeDevice,
+        activeSensitivityProfile,
+        activeHudLayout,
+        switchPlayer,
+        createPlayerProfile,
+        updateDeviceProfile,
+        attachBrowserProbe,
+        saveTouchCalibrationSession,
+        saveHudLayout,
+        setActiveHudLayout,
+        deleteHudLayout,
+        updateFingerMapping,
+        setActiveSensitivityProfile,
+        saveSensitivityChanges,
+        cloneSensitivityProfile,
+        deleteSensitivityProfile,
+        rollbackToHistoryEntry,
+        exportBundle,
+        importBundle,
+        resetLabToSeed
+      }}
+    >
+      {children}
+    </LabContext.Provider>
+  );
+};
+
+export function useLabStore(): LabContextValue {
+  const ctx = useContext(LabContext);
+  if (!ctx) throw new Error('useLabStore must be used inside LabProvider');
+  return ctx;
+}
