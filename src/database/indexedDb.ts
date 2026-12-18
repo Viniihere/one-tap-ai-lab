@@ -1,6 +1,7 @@
 import type {
   AppPreferences,
   DeviceProfile,
+  GamePatchRecord,
   GameplayAnalysisReport,
   HudLayout,
   LabExportBundle,
@@ -9,11 +10,12 @@ import type {
   SensitivityHistoryEntry,
   SensitivityProfile,
   SimulationRun,
-  TouchCalibrationSession
+  TouchCalibrationSession,
+  WeaponRecord
 } from '../types';
 
 const DB_NAME = 'OneTapAiLabDB';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const PREFS_KEY = 'one_tap_ai_lab_prefs_v1';
 
 export type StoreName =
@@ -25,7 +27,9 @@ export type StoreName =
   | 'hudLayouts'
   | 'gameplayReports'
   | 'simulationRuns'
-  | 'optimizationRuns';
+  | 'optimizationRuns'
+  | 'weapons'
+  | 'gamePatches';
 
 function openLabDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -41,11 +45,11 @@ function openLabDb(): Promise<IDBDatabase> {
         'simulationRuns',
         'optimizationRuns'
       ];
-      if (!db.objectStoreNames.contains('players')) {
-        db.createObjectStore('players', { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains('devices')) {
-        db.createObjectStore('devices', { keyPath: 'id' });
+      const simpleStores: StoreName[] = ['players', 'devices', 'weapons', 'gamePatches'];
+      for (const s of simpleStores) {
+        if (!db.objectStoreNames.contains(s)) {
+          db.createObjectStore(s, { keyPath: 'id' });
+        }
       }
       for (const s of storesWithPlayerIndex) {
         if (!db.objectStoreNames.contains(s)) {
@@ -100,7 +104,9 @@ export async function dbClearAll(): Promise<void> {
     'hudLayouts',
     'gameplayReports',
     'simulationRuns',
-    'optimizationRuns'
+    'optimizationRuns',
+    'weapons',
+    'gamePatches'
   ];
   return new Promise((resolve, reject) => {
     const tx = db.transaction(stores, 'readwrite');
@@ -133,7 +139,9 @@ export async function exportAllLabData(): Promise<LabExportBundle> {
     hudLayouts,
     gameplayReports,
     simulationRuns,
-    optimizationRuns
+    optimizationRuns,
+    weapons,
+    gamePatches
   ] = await Promise.all([
     dbGetAll<PlayerProfile>('players'),
     dbGetAll<DeviceProfile>('devices'),
@@ -143,10 +151,12 @@ export async function exportAllLabData(): Promise<LabExportBundle> {
     dbGetAll<HudLayout>('hudLayouts'),
     dbGetAll<GameplayAnalysisReport>('gameplayReports'),
     dbGetAll<SimulationRun>('simulationRuns'),
-    dbGetAll<OptimizationRun>('optimizationRuns')
+    dbGetAll<OptimizationRun>('optimizationRuns'),
+    dbGetAll<WeaponRecord>('weapons'),
+    dbGetAll<GamePatchRecord>('gamePatches')
   ]);
   return {
-    schemaVersion: 5,
+    schemaVersion: 6,
     exportedAt: new Date().toISOString(),
     appName: 'ONE TAP AI LAB',
     players,
@@ -157,7 +167,9 @@ export async function exportAllLabData(): Promise<LabExportBundle> {
     hudLayouts,
     gameplayReports,
     simulationRuns,
-    optimizationRuns
+    optimizationRuns,
+    weapons,
+    gamePatches
   };
 }
 
@@ -165,7 +177,7 @@ export async function importLabBundle(bundle: LabExportBundle): Promise<void> {
   if (
     bundle.appName !== 'ONE TAP AI LAB' ||
     bundle.schemaVersion < 1 ||
-    bundle.schemaVersion > 5
+    bundle.schemaVersion > 6
   ) {
     throw new Error('Incompatible backup file format or schema version.');
   }
@@ -174,21 +186,13 @@ export async function importLabBundle(bundle: LabExportBundle): Promise<void> {
   for (const p of bundle.players) await dbPut('players', p);
   for (const sp of bundle.sensitivityProfiles) await dbPut('sensitivityProfiles', sp);
   for (const sh of bundle.sensitivityHistory) await dbPut('sensitivityHistory', sh);
-  if (bundle.touchCalibrations) {
-    for (const tc of bundle.touchCalibrations) await dbPut('touchCalibrations', tc);
-  }
-  if (bundle.hudLayouts) {
-    for (const hl of bundle.hudLayouts) await dbPut('hudLayouts', hl);
-  }
-  if (bundle.gameplayReports) {
-    for (const gr of bundle.gameplayReports) await dbPut('gameplayReports', gr);
-  }
-  if (bundle.simulationRuns) {
-    for (const sr of bundle.simulationRuns) await dbPut('simulationRuns', sr);
-  }
-  if (bundle.optimizationRuns) {
-    for (const op of bundle.optimizationRuns) await dbPut('optimizationRuns', op);
-  }
+  if (bundle.touchCalibrations) for (const tc of bundle.touchCalibrations) await dbPut('touchCalibrations', tc);
+  if (bundle.hudLayouts) for (const hl of bundle.hudLayouts) await dbPut('hudLayouts', hl);
+  if (bundle.gameplayReports) for (const gr of bundle.gameplayReports) await dbPut('gameplayReports', gr);
+  if (bundle.simulationRuns) for (const sr of bundle.simulationRuns) await dbPut('simulationRuns', sr);
+  if (bundle.optimizationRuns) for (const op of bundle.optimizationRuns) await dbPut('optimizationRuns', op);
+  if (bundle.weapons) for (const w of bundle.weapons) await dbPut('weapons', w);
+  if (bundle.gamePatches) for (const gp of bundle.gamePatches) await dbPut('gamePatches', gp);
 }
 
 export async function getStorageQuotaEstimate(): Promise<{

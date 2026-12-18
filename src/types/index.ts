@@ -319,6 +319,42 @@ export interface SimWeaponSpec {
   isApproximation: boolean;
 }
 
+export interface WeaponRecord {
+  id: string;
+  name: string;
+  category: WeaponCategory;
+  effectiveRange: 'Close' | 'Mid' | 'Long' | 'Close–Mid';
+  firingCharacteristics: string;
+  recoilAnalysis: string;
+  suggestedTechnique: string;
+  scopeCompatibility: string[];
+  recommendedScopeKey: keyof SensitivityValues;
+  sensitivityOffsetHint: number;
+  lastVerifiedVersion: string;
+  dataSource: string;
+  confidenceLevel: 'PUBLIC_VERIFIED' | 'QUALITATIVE_APPROXIMATION';
+  needsVerification: boolean;
+  archived: boolean;
+  updatedAt: string;
+}
+
+export interface GamePatchRecord {
+  id: string;
+  version: string;
+  releaseDate: string;
+  sensitivityScaleMax: 100 | 200;
+  weaponChanges: string[];
+  sensitivityChanges: string[];
+  controlChanges: string[];
+  mechanicChanges: string[];
+  affectedWeaponNames: string[];
+  affectsSensitivityRecommendations: boolean;
+  lastVerificationDate: string;
+  dataSource: string;
+  confidenceLevel: 'PUBLIC_VERIFIED' | 'ADMIN_MANUAL';
+  verifiedReviewed: boolean;
+}
+
 export type TargetMovementMode =
   | 'STATIONARY'
   | 'STRAFE_LEFT_RIGHT'
@@ -501,4 +537,6 @@ export interface LabExportBundle {
   gameplayReports?: GameplayAnalysisReport[];
   simulationRuns?: SimulationRun[];
   optimizationRuns?: OptimizationRun[];
+  weapons?: WeaponRecord[];
+  gamePatches?: GamePatchRecord[];
 }
