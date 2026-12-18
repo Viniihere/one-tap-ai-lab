@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Cpu,
   Crosshair,
@@ -30,6 +32,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
     simulationRuns,
     optimizationRuns,
     sensitivityHistory,
+    outdatedAudit,
     createPlayerProfile
   } = useLabStore();
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -65,8 +68,8 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-lab-border bg-lab-surface p-5 sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded bg-lab-red/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-lab-red">
-              PHASE 5 LIVE • SENSITIVITY OPTIMIZER
+            <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
+              ALL 4 ENGINES LIVE • {outdatedAudit.latestVersion} READY
             </span>
             <span className="rounded bg-lab-cyan/10 px-2 py-0.5 font-mono text-[11px] text-lab-cyan">
               {activePlayer.game} • {activePlayer.gameVersion}
@@ -86,6 +89,22 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
           <Plus className="h-4 w-4" /> New Player Profile
         </button>
       </div>
+
+      {outdatedAudit.alertMessage && (
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>{outdatedAudit.alertMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('knowledge')}
+            className="shrink-0 rounded-lg border border-amber-400/50 bg-black/30 px-3 py-1.5 font-mono text-[11px] text-amber-200"
+          >
+            Review Patch
+          </button>
+        </div>
+      )}
 
       {showCreateForm && (
         <form
@@ -184,70 +203,36 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
       </div>
 
       {/* Quick Action Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <button
-          type="button"
-          onClick={() => onNavigate('device')}
-          className="rounded-xl border border-lab-border bg-lab-surface p-4 text-left hover:border-lab-cyan/50"
-        >
-          <div className="flex items-center justify-between text-lab-cyan">
-            <Smartphone className="h-4 w-4" />
-            <ArrowRight className="h-4 w-4" />
-          </div>
-          <div className="mt-2 text-sm font-semibold text-white">1. Calibration</div>
-          <div className="mt-0.5 text-xs text-lab-muted">Touch swipe speed</div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <button type="button" onClick={() => onNavigate('device')} className="rounded-xl border border-lab-border bg-lab-surface p-3.5 text-left hover:border-lab-cyan/50">
+          <div className="flex items-center justify-between text-lab-cyan"><Smartphone className="h-4 w-4" /><ArrowRight className="h-3.5 w-3.5" /></div>
+          <div className="mt-2 text-xs font-semibold text-white">1. Calibration</div>
+          <div className="mt-0.5 text-[11px] text-lab-muted">Touch swipe speed</div>
         </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('hud')}
-          className="rounded-xl border border-lab-border bg-lab-surface p-4 text-left hover:border-lab-red/50"
-        >
-          <div className="flex items-center justify-between text-lab-red">
-            <Gamepad2 className="h-4 w-4" />
-            <ArrowRight className="h-4 w-4" />
-          </div>
-          <div className="mt-2 text-sm font-semibold text-white">2. HUD Studio</div>
-          <div className="mt-0.5 text-xs text-lab-muted">OCR & 4-finger layout</div>
+        <button type="button" onClick={() => onNavigate('hud')} className="rounded-xl border border-lab-border bg-lab-surface p-3.5 text-left hover:border-lab-red/50">
+          <div className="flex items-center justify-between text-lab-red"><Gamepad2 className="h-4 w-4" /><ArrowRight className="h-3.5 w-3.5" /></div>
+          <div className="mt-2 text-xs font-semibold text-white">2. HUD Studio</div>
+          <div className="mt-0.5 text-[11px] text-lab-muted">OCR & 4-finger layout</div>
         </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('analyzer')}
-          className="rounded-xl border border-lab-border bg-lab-surface p-4 text-left hover:border-lab-cyan/50"
-        >
-          <div className="flex items-center justify-between text-lab-cyan">
-            <Video className="h-4 w-4" />
-            <ArrowRight className="h-4 w-4" />
-          </div>
-          <div className="mt-2 text-sm font-semibold text-white">3. Video CV</div>
-          <div className="mt-0.5 text-xs text-lab-muted">Analyze MP4/MOV clips</div>
+        <button type="button" onClick={() => onNavigate('analyzer')} className="rounded-xl border border-lab-border bg-lab-surface p-3.5 text-left hover:border-lab-cyan/50">
+          <div className="flex items-center justify-between text-lab-cyan"><Video className="h-4 w-4" /><ArrowRight className="h-3.5 w-3.5" /></div>
+          <div className="mt-2 text-xs font-semibold text-white">3. Video CV</div>
+          <div className="mt-0.5 text-[11px] text-lab-muted">Analyze MP4/MOV</div>
         </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('simulator')}
-          className="rounded-xl border border-lab-border bg-lab-surface p-4 text-left hover:border-lab-red/50"
-        >
-          <div className="flex items-center justify-between text-lab-red">
-            <Crosshair className="h-4 w-4" />
-            <ArrowRight className="h-4 w-4" />
-          </div>
-          <div className="mt-2 text-sm font-semibold text-white">4. 3D Lab</div>
-          <div className="mt-0.5 text-xs text-lab-muted">Three.js & 50–75ms sim</div>
+        <button type="button" onClick={() => onNavigate('simulator')} className="rounded-xl border border-lab-border bg-lab-surface p-3.5 text-left hover:border-lab-red/50">
+          <div className="flex items-center justify-between text-lab-red"><Crosshair className="h-4 w-4" /><ArrowRight className="h-3.5 w-3.5" /></div>
+          <div className="mt-2 text-xs font-semibold text-white">4. 3D Lab</div>
+          <div className="mt-0.5 text-[11px] text-lab-muted">Three.js 50–75ms</div>
         </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('optimizer')}
-          className="rounded-xl border border-lab-cyan/40 bg-lab-cyan/10 p-4 text-left hover:bg-lab-cyan/15"
-        >
-          <div className="flex items-center justify-between text-lab-cyan">
-            <Sparkles className="h-4 w-4" />
-            <ArrowRight className="h-4 w-4" />
-          </div>
-          <div className="mt-2 text-sm font-semibold text-white">5. Optimizer</div>
-          <div className="mt-0.5 text-xs text-zinc-300">3 Profiles & Verify</div>
+        <button type="button" onClick={() => onNavigate('optimizer')} className="rounded-xl border border-lab-cyan/40 bg-lab-cyan/10 p-3.5 text-left hover:bg-lab-cyan/15">
+          <div className="flex items-center justify-between text-lab-cyan"><Sparkles className="h-4 w-4" /><ArrowRight className="h-3.5 w-3.5" /></div>
+          <div className="mt-2 text-xs font-semibold text-white">5. Optimizer</div>
+          <div className="mt-0.5 text-[11px] text-zinc-300">3 Profiles & Verify</div>
+        </button>
+        <button type="button" onClick={() => onNavigate('weapons')} className="rounded-xl border border-lab-border bg-lab-surface p-3.5 text-left hover:border-lab-red/50">
+          <div className="flex items-center justify-between text-lab-red"><Activity className="h-4 w-4" /><ArrowRight className="h-3.5 w-3.5" /></div>
+          <div className="mt-2 text-xs font-semibold text-white">6. Weapons</div>
+          <div className="mt-0.5 text-[11px] text-lab-muted">All 8 FF MAX classes</div>
         </button>
       </div>
 
@@ -299,17 +284,17 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
         <div className="rounded-2xl border border-lab-border bg-lab-surface p-5">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-white">Latest Optimization & Evidence</h2>
+              <h2 className="text-base font-semibold text-white">Latest Optimization & Patch Status</h2>
               <p className="text-xs text-lab-muted">
-                {latestOpt ? `Diagnosed: ${latestOpt.diagnosedProblem}` : 'No optimization run yet'}
+                {latestOpt ? `Diagnosed: ${latestOpt.diagnosedProblem}` : `Patch ${outdatedAudit.latestVersion} active`}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('optimizer')}
+              onClick={() => onNavigate('knowledge')}
               className="inline-flex items-center gap-1 font-mono text-xs text-lab-cyan hover:underline"
             >
-              Open Lab <ArrowRight className="h-3.5 w-3.5" />
+              <BookOpen className="h-3.5 w-3.5" /> Knowledge Center
             </button>
           </div>
           {latestOpt ? (
@@ -328,7 +313,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
             </div>
           ) : (
             <p className="mt-4 text-xs text-lab-muted">
-              Open Sensitivity Optimizer and tap Run Optimization on Baseline to generate your Balanced, Fast, and Precision One-Tap profiles!
+              Open Sensitivity Optimizer to generate Balanced, Fast, and Precision One-Tap profiles, or explore weapon recoil guides in Weapon Intelligence!
             </p>
           )}
         </div>
@@ -344,7 +329,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
         <div className="mt-3 flex items-center gap-2 text-xs text-lab-muted">
           <Shield className="h-3.5 w-3.5 text-lab-cyan" />
           <span>
-            Zero paid APIs active. All recommendations must be applied manually inside Free Fire MAX.
+            Zero paid APIs active. Offline-friendly local architecture. All recommended settings must be applied manually inside Free Fire MAX.
           </span>
         </div>
       </div>

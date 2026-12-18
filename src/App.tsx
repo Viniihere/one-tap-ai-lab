@@ -3,13 +3,14 @@ import { AppShell } from './components/layout/AppShell';
 import { LabProvider, useLabStore } from './hooks/useLabStore';
 import { DashboardPage } from './pages/DashboardPage';
 import { DeviceIntelligencePage } from './pages/DeviceIntelligencePage';
-import { EngineRoadmapPage } from './pages/EngineRoadmapPage';
+import { GameKnowledgeCenterPage } from './pages/GameKnowledgeCenterPage';
 import { GameplayAnalyzerPage } from './pages/GameplayAnalyzerPage';
 import { HudStudioPage } from './pages/HudStudioPage';
 import { PlayerIntelligencePage } from './pages/PlayerIntelligencePage';
 import { SensitivityManagerPage } from './pages/SensitivityManagerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SimulatorPage } from './pages/SimulatorPage';
+import { WeaponIntelligencePage } from './pages/WeaponIntelligencePage';
 import type { NavigationTab } from './types';
 
 const LabRouter: React.FC = () => {
@@ -40,12 +41,10 @@ const LabRouter: React.FC = () => {
       case 'analyzer': return <GameplayAnalyzerPage />;
       case 'simulator': return <SimulatorPage />;
       case 'optimizer': return <SensitivityManagerPage />;
+      case 'weapons': return <WeaponIntelligencePage />;
+      case 'knowledge': return <GameKnowledgeCenterPage />;
       case 'settings': return <SettingsPage />;
-      case 'weapons':
-      case 'knowledge':
-        return <EngineRoadmapPage tab={activeTab} />;
-      default:
-        return <DashboardPage onNavigate={setActiveTab} />;
+      default: return <DashboardPage onNavigate={setActiveTab} />;
     }
   };
 
