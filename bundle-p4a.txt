@@ -1,0 +1,1139 @@
+<<<FILE:package.json>>>
+{
+  "name": "one-tap-ai-lab",
+  "version": "0.4.0-phase4",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tesseract.js": "^6.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.5",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.0",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}
+<<<FILE:src/types/index.ts>>>
+export type DataProvenance =
+  | 'BROWSER_MEASURED'
+  | 'VERIFIED_SPEC'
+  | 'USER_ENTERED'
+  | 'ESTIMATED'
+  | 'UNKNOWN';
+
+export type NavigationTab =
+  | 'dashboard'
+  | 'device'
+  | 'player'
+  | 'hud'
+  | 'analyzer'
+  | 'simulator'
+  | 'optimizer'
+  | 'weapons'
+  | 'knowledge'
+  | 'settings';
+
+export type PlaystyleClaw = '2-finger' | '3-finger' | '4-finger-claw' | '5-finger-claw';
+
+export type FingerId =
+  | 'LEFT_THUMB'
+  | 'LEFT_INDEX'
+  | 'LEFT_MIDDLE'
+  | 'RIGHT_THUMB'
+  | 'RIGHT_INDEX';
+
+export interface SensitivityValues {
+  general: number;
+  redDot: number;
+  scope2x: number;
+  scope4x: number;
+  sniperScope: number;
+  freeLook: number;
+}
+
+export interface AdditionalGameSettings {
+  aimPrecision: 'Default' | 'Precise on Scope' | 'Full Control';
+  leftFireButton: 'Always' | 'Scope Only';
+  holdFireToScope: boolean;
+  quickWeaponSwitch: boolean;
+  quickReload: boolean;
+  glooWallSmartThrow: boolean;
+  fireButtonSizePercent: number;
+  graphicsQuality: 'Smooth' | 'Standard' | 'Ultra' | 'Max';
+  fpsSetting: 'Normal' | 'High';
+  highResEnabled: boolean;
+  shadowEnabled: boolean;
+}
+
+export interface SensitivityProfile {
+  id: string;
+  playerId: string;
+  name: string;
+  tag: 'CURRENT' | 'BALANCED_ONE_TAP' | 'FAST_ONE_TAP' | 'PRECISION_ONE_TAP' | 'CUSTOM';
+  gameVersion: string;
+  scaleMax: 200 | 100;
+  values: SensitivityValues;
+  additionalSettings: AdditionalGameSettings;
+  dpiSmallestWidth: number | null;
+  dpiNotes: string;
+  verifiedByGameplay: boolean;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SensitivityHistoryEntry {
+  id: string;
+  playerId: string;
+  profileId: string;
+  profileName: string;
+  previousValues: SensitivityValues | null;
+  newValues: SensitivityValues;
+  previousFireButtonSize: number | null;
+  newFireButtonSize: number;
+  reason: string;
+  evidenceSummary: string;
+  changeType: 'CREATED' | 'MANUAL_EDIT' | 'ROLLBACK' | 'OPTIMIZER_CANDIDATE';
+  createdAt: string;
+}
+
+export interface DeviceHardwareField<T> {
+  value: T;
+  provenance: DataProvenance;
+}
+
+export interface BrowserProbeSnapshot {
+  capturedAt: string;
+  viewportWidthCss: number;
+  viewportHeightCss: number;
+  screenWidthCss: number;
+  screenHeightCss: number;
+  devicePixelRatio: number;
+  estimatedRefreshRateHz: number | null;
+  frameJitterMs: number | null;
+  hardwareConcurrency: number | null;
+  deviceMemoryGb: number | null;
+  maxTouchPoints: number;
+  userAgentSummary: string;
+}
+
+export interface DeviceProfile {
+  id: string;
+  label: string;
+  brand: string;
+  model: string;
+  ramGb: DeviceHardwareField<number>;
+  storageGb: DeviceHardwareField<number>;
+  chipset: DeviceHardwareField<string>;
+  displaySizeInches: DeviceHardwareField<number | null>;
+  resolutionWidthPx: DeviceHardwareField<number | null>;
+  resolutionHeightPx: DeviceHardwareField<number | null>;
+  refreshRateHz: DeviceHardwareField<number | null>;
+  touchSamplingHz: DeviceHardwareField<number | null>;
+  androidVersion: DeviceHardwareField<string>;
+  osSkin: DeviceHardwareField<string>;
+  smallestWidthDpi: DeviceHardwareField<number | null>;
+  thermalProfile: DeviceHardwareField<string>;
+  browserSnapshot: BrowserProbeSnapshot | null;
+  confidenceScore: number;
+  updatedAt: string;
+}
+
+export type TouchExerciseType =
+  | 'SHORT_VERTICAL'
+  | 'LONG_VERTICAL'
+  | 'HORIZONTAL'
+  | 'DIAGONAL_ONE_TAP';
+
+export interface TouchCalibrationTrial {
+  id: string;
+  exerciseType: TouchExerciseType;
+  finger: FingerId;
+  distancePx: number;
+  durationMs: number;
+  speedPxPerSec: number;
+  angleDeg: number;
+  straightnessRatio: number;
+  createdAt: string;
+}
+
+export interface TouchCalibrationSummary {
+  totalTrials: number;
+  avgShortDistancePx: number | null;
+  avgLongDistancePx: number | null;
+  avgVerticalSpeedPxPerSec: number | null;
+  avgHorizontalSpeedPxPerSec: number | null;
+  avgDiagonalSpeedPxPerSec: number | null;
+  thumbConsistencyPct: number | null;
+  indexConsistencyPct: number | null;
+  overallConsistencyPct: number | null;
+}
+
+export interface TouchCalibrationSession {
+  id: string;
+  playerId: string;
+  deviceId: string;
+  trials: TouchCalibrationTrial[];
+  summary: TouchCalibrationSummary;
+  createdAt: string;
+}
+
+export type HudControlType =
+  | 'FIRE'
+  | 'LEFT_FIRE'
+  | 'SCOPE'
+  | 'JOYSTICK'
+  | 'JUMP'
+  | 'CROUCH'
+  | 'PRONE'
+  | 'GLOO_WALL'
+  | 'WEAPON_SWITCH'
+  | 'PRIMARY_WEAPON'
+  | 'SECONDARY_WEAPON'
+  | 'MEDKIT'
+  | 'BACKPACK'
+  | 'SPRINT'
+  | 'RELOAD'
+  | 'GRENADE'
+  | 'CUSTOM';
+
+export interface HudButton {
+  id: string;
+  type: HudControlType;
+  label: string;
+  xPercent: number;
+  yPercent: number;
+  sizePercent: number;
+  opacityPercent: number;
+  assignedFinger: FingerId;
+  detectionSource: 'OCR_TEXT' | 'CV_HOTSPOT' | 'MANUAL';
+  confidence: number;
+}
+
+export interface HudOverlap {
+  aId: string;
+  bId: string;
+  overlapRatio: number;
+}
+
+export interface HudLayout {
+  id: string;
+  playerId: string;
+  name: string;
+  aspectRatioLabel: '20:9' | '16:9' | 'CUSTOM';
+  screenshotDataUrl: string | null;
+  buttons: HudButton[];
+  overlaps: HudOverlap[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ShotOutcome =
+  | 'HEADSHOT'
+  | 'BODY_SHOT'
+  | 'OVERSHOOT'
+  | 'UNDERSHOOT'
+  | 'MISS_RECOIL'
+  | 'UNCLASSIFIED';
+
+export interface AimTrajectorySample {
+  timestampSec: number;
+  estDragDx: number;
+  estDragDy: number;
+  estDragSpeed: number;
+  estStability: number;
+  flashScore: number;
+  redHitScore: number;
+  bodyHitScore: number;
+  movementActivity: number;
+}
+
+export interface ShotEvent {
+  id: string;
+  timestampSec: number;
+  outcome: ShotOutcome;
+  source: 'CV_ESTIMATED' | 'USER_ANNOTATED';
+  estDragDirection: 'VERTICAL' | 'DIAGONAL' | 'HORIZONTAL' | 'MINIMAL';
+  estPreFireDragPx: number;
+  estPostFireOvershootPx: number;
+  estPreFireDurationMs: number;
+  movingWhileShooting: boolean;
+  confidence: number;
+  note: string;
+  annotatedFrameDataUrl: string | null;
+}
+
+export interface GameplayIssueDiagnosis {
+  id: string;
+  issue: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  evidence: string;
+  recommendationHint: string;
+}
+
+export interface GameplayAnalysisReport {
+  id: string;
+  playerId: string;
+  fileName: string;
+  fileSizeMb: number;
+  videoWidth: number;
+  videoHeight: number;
+  durationSec: number;
+  analyzedWindowSec: { start: number; end: number };
+  sampleFps: number;
+  weaponName: string;
+  gameMode: string;
+  sensitivitySnapshot: SensitivityValues;
+  sensitivityProfileId: string | null;
+  notes: string;
+  cvBackendLabel: string;
+  samples: AimTrajectorySample[];
+  shots: ShotEvent[];
+  metrics: {
+    totalShots: number;
+    headshotCount: number;
+    bodyShotCount: number;
+    overshootCount: number;
+    undershootCount: number;
+    headshotRatePct: number | null;
+    bodyShotRatePct: number | null;
+    avgEstDragSpeed: number;
+    avgEstDragDistance: number;
+    aimStabilityScore: number;
+    movingShotPct: number;
+  };
+  diagnoses: GameplayIssueDiagnosis[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type WeaponCategory =
+  | 'Assault Rifle'
+  | 'SMG'
+  | 'Shotgun'
+  | 'Sniper'
+  | 'Marksman Rifle'
+  | 'Pistol'
+  | 'LMG'
+  | 'Melee';
+
+export interface SimWeaponSpec {
+  id: string;
+  name: string;
+  category: WeaponCategory;
+  effectiveRange: 'Close' | 'Mid' | 'Long';
+  firingCharacteristic: string;
+  recoilBehavior: string;
+  recoilKickFactor: number;
+  spreadAngleDeg: number;
+  recommendedScopeKey: keyof SensitivityValues;
+  scopeCompatibility: string[];
+  aimingStyle: string;
+  gameVersion: string;
+  dataSource: string;
+  confidenceLevel: 'QUALITATIVE_APPROXIMATION' | 'PUBLIC_VERIFIED';
+  isApproximation: boolean;
+}
+
+export type TargetMovementMode =
+  | 'STATIONARY'
+  | 'STRAFE_LEFT_RIGHT'
+  | 'APPROACH_RETREAT'
+  | 'ELEVATION_JUMP_CROUCH'
+  | 'MIXED_COMBAT';
+
+export type SimDistanceBand = 'Close' | 'Mid' | 'Long' | 'Mixed';
+
+export interface NetworkSimConfig {
+  latencyMs: number;
+  jitterMs: number;
+  packetLossPct: number;
+}
+
+export interface SimScenarioConfig {
+  seed: number;
+  targetCount: number;
+  targetSpeedMultiplier: number;
+  distanceBand: SimDistanceBand;
+  movementMode: TargetMovementMode;
+  playerMoving: boolean;
+  network: NetworkSimConfig;
+}
+
+export interface SimulationTrialMetric {
+  trialIndex: number;
+  acquisitionTimeMs: number;
+  aimDeviationDeg: number;
+  overshootDeg: number;
+  undershootDeg: number;
+  correctionCount: number;
+  headAligned: boolean;
+  firstShotHit: boolean;
+  droppedByPacketLoss: boolean;
+  effectivePingMs: number;
+}
+
+export interface SimulationRun {
+  id: string;
+  playerId: string;
+  mode: 'FINGERPRINT_REPLAY' | 'MANUAL_LIVE_PLAY';
+  weaponId: string;
+  weaponName: string;
+  sensitivityProfileId: string;
+  sensitivityProfileName: string;
+  sensitivitySnapshot: SensitivityValues;
+  movementReferenceLabel: string;
+  usedRealPlayerData: boolean;
+  scenario: SimScenarioConfig;
+  trials: SimulationTrialMetric[];
+  metrics: {
+    avgAcquisitionMs: number;
+    avgAimDeviationDeg: number;
+    avgOvershootDeg: number;
+    avgUndershootDeg: number;
+    firstShotAccuracyPct: number;
+    headAlignmentPct: number;
+    avgCorrectionFrequency: number;
+    movementStabilityScore: number;
+    latencyAdjustedAccuracyPct: number;
+    consistencyAcrossTrialsPct: number;
+  };
+  createdAt: string;
+}
+
+export interface FingerAssignment {
+  finger: FingerId;
+  actions: string[];
+}
+
+export interface MovementFingerprint {
+  status: 'UNMEASURED' | 'CALIBRATING' | 'ACTIVE';
+  sampleCount: number;
+  avgDragSpeedPxPerSec: number | null;
+  typicalDragDistancePx: number | null;
+  shortSwipeAvgPx?: number | null;
+  longSwipeAvgPx?: number | null;
+  verticalSwipeSpeedPxPerSec?: number | null;
+  horizontalSwipeSpeedPxPerSec?: number | null;
+  diagonalSwipeSpeedPxPerSec?: number | null;
+  calibrationConsistencyPct?: number | null;
+  aimStabilityScore: number | null;
+  dominantAimIssue: string | null;
+  preferredEngagementRange: 'Close' | 'Mid' | 'Long' | 'Mixed';
+  updatedAt: string | null;
+}
+
+export interface PlayerProfile {
+  id: string;
+  callsign: string;
+  game: 'Free Fire MAX';
+  gameVersion: string;
+  playstyle: PlaystyleClaw;
+  deviceId: string;
+  activeSensitivityProfileId: string;
+  activeHudLayoutId?: string | null;
+  preferredNetworkMs: { min: number; max: number };
+  goals: string[];
+  fingerMapping: FingerAssignment[];
+  movementFingerprint: MovementFingerprint;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppPreferences {
+  freeModeLocked: boolean;
+  paidIntegrationsEnabled: false;
+  activePlayerId: string;
+}
+
+export interface LabExportBundle {
+  schemaVersion: number;
+  exportedAt: string;
+  appName: 'ONE TAP AI LAB';
+  players: PlayerProfile[];
+  devices: DeviceProfile[];
+  sensitivityProfiles: SensitivityProfile[];
+  sensitivityHistory: SensitivityHistoryEntry[];
+  touchCalibrations?: TouchCalibrationSession[];
+  hudLayouts?: HudLayout[];
+  gameplayReports?: GameplayAnalysisReport[];
+  simulationRuns?: SimulationRun[];
+}
+<<<FILE:src/database/indexedDb.ts>>>
+import type {
+  AppPreferences,
+  DeviceProfile,
+  GameplayAnalysisReport,
+  HudLayout,
+  LabExportBundle,
+  PlayerProfile,
+  SensitivityHistoryEntry,
+  SensitivityProfile,
+  SimulationRun,
+  TouchCalibrationSession
+} from '../types';
+
+const DB_NAME = 'OneTapAiLabDB';
+const DB_VERSION = 4;
+const PREFS_KEY = 'one_tap_ai_lab_prefs_v1';
+
+export type StoreName =
+  | 'players'
+  | 'devices'
+  | 'sensitivityProfiles'
+  | 'sensitivityHistory'
+  | 'touchCalibrations'
+  | 'hudLayouts'
+  | 'gameplayReports'
+  | 'simulationRuns';
+
+function openLabDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('players')) {
+        db.createObjectStore('players', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('devices')) {
+        db.createObjectStore('devices', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('sensitivityProfiles')) {
+        const store = db.createObjectStore('sensitivityProfiles', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('sensitivityHistory')) {
+        const store = db.createObjectStore('sensitivityHistory', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('touchCalibrations')) {
+        const store = db.createObjectStore('touchCalibrations', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('hudLayouts')) {
+        const store = db.createObjectStore('hudLayouts', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('gameplayReports')) {
+        const store = db.createObjectStore('gameplayReports', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('simulationRuns')) {
+        const store = db.createObjectStore('simulationRuns', { keyPath: 'id' });
+        store.createIndex('by_player', 'playerId', { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Failed to open IndexedDB'));
+  });
+}
+
+export async function dbGetAll<T>(storeName: StoreName): Promise<T[]> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAll();
+    req.onsuccess = () => resolve((req.result as T[]) ?? []);
+    req.onerror = () => reject(req.error ?? new Error(`Read failed for ${storeName}`));
+  });
+}
+
+export async function dbPut<T>(storeName: StoreName, record: T): Promise<void> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Write failed for ${storeName}`));
+  });
+}
+
+export async function dbDelete(storeName: StoreName, id: string): Promise<void> {
+  const db = await openLabDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Delete failed for ${storeName}`));
+  });
+}
+
+export async function dbClearAll(): Promise<void> {
+  const db = await openLabDb();
+  const stores: StoreName[] = [
+    'players',
+    'devices',
+    'sensitivityProfiles',
+    'sensitivityHistory',
+    'touchCalibrations',
+    'hudLayouts',
+    'gameplayReports',
+    'simulationRuns'
+  ];
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, 'readwrite');
+    for (const s of stores) tx.objectStore(s).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed clearing IndexedDB'));
+  });
+}
+
+export function loadPreferences(): AppPreferences | null {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    return raw ? (JSON.parse(raw) as AppPreferences) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePreferences(prefs: AppPreferences): void {
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+}
+
+export async function exportAllLabData(): Promise<LabExportBundle> {
+  const [
+    players,
+    devices,
+    sensitivityProfiles,
+    sensitivityHistory,
+    touchCalibrations,
+    hudLayouts,
+    gameplayReports,
+    simulationRuns
+  ] = await Promise.all([
+    dbGetAll<PlayerProfile>('players'),
+    dbGetAll<DeviceProfile>('devices'),
+    dbGetAll<SensitivityProfile>('sensitivityProfiles'),
+    dbGetAll<SensitivityHistoryEntry>('sensitivityHistory'),
+    dbGetAll<TouchCalibrationSession>('touchCalibrations'),
+    dbGetAll<HudLayout>('hudLayouts'),
+    dbGetAll<GameplayAnalysisReport>('gameplayReports'),
+    dbGetAll<SimulationRun>('simulationRuns')
+  ]);
+  return {
+    schemaVersion: 4,
+    exportedAt: new Date().toISOString(),
+    appName: 'ONE TAP AI LAB',
+    players,
+    devices,
+    sensitivityProfiles,
+    sensitivityHistory,
+    touchCalibrations,
+    hudLayouts,
+    gameplayReports,
+    simulationRuns
+  };
+}
+
+export async function importLabBundle(bundle: LabExportBundle): Promise<void> {
+  if (
+    bundle.appName !== 'ONE TAP AI LAB' ||
+    bundle.schemaVersion < 1 ||
+    bundle.schemaVersion > 4
+  ) {
+    throw new Error('Incompatible backup file format or schema version.');
+  }
+  await dbClearAll();
+  for (const d of bundle.devices) await dbPut('devices', d);
+  for (const p of bundle.players) await dbPut('players', p);
+  for (const sp of bundle.sensitivityProfiles) await dbPut('sensitivityProfiles', sp);
+  for (const sh of bundle.sensitivityHistory) await dbPut('sensitivityHistory', sh);
+  if (bundle.touchCalibrations) {
+    for (const tc of bundle.touchCalibrations) await dbPut('touchCalibrations', tc);
+  }
+  if (bundle.hudLayouts) {
+    for (const hl of bundle.hudLayouts) await dbPut('hudLayouts', hl);
+  }
+  if (bundle.gameplayReports) {
+    for (const gr of bundle.gameplayReports) await dbPut('gameplayReports', gr);
+  }
+  if (bundle.simulationRuns) {
+    for (const sr of bundle.simulationRuns) await dbPut('simulationRuns', sr);
+  }
+}
+
+export async function getStorageQuotaEstimate(): Promise<{
+  supported: boolean;
+  usageBytes: number;
+  quotaBytes: number;
+}> {
+  if (!navigator.storage || !navigator.storage.estimate) {
+    return { supported: false, usageBytes: 0, quotaBytes: 0 };
+  }
+  const est = await navigator.storage.estimate();
+  return {
+    supported: true,
+    usageBytes: est.usage ?? 0,
+    quotaBytes: est.quota ?? 0
+  };
+}
+<<<FILE:src/engines/virtualTesting/weaponSimPresets.ts>>>
+import type { SimWeaponSpec } from '../../types';
+
+export const SIM_WEAPONS: SimWeaponSpec[] = [
+  {
+    id: 'm1887',
+    name: 'M1887',
+    category: 'Shotgun',
+    effectiveRange: 'Close',
+    firingCharacteristic: '2-shell high-burst double-barrel; single rapid drag per shot.',
+    recoilBehavior: 'Vertical kick resets between shells; wide close-range pellet spread.',
+    recoilKickFactor: 0.72,
+    spreadAngleDeg: 2.1,
+    recommendedScopeKey: 'general',
+    scopeCompatibility: ['Hip-fire / General'],
+    aimingStyle: 'Fast long vertical or J-curve drag from chest to head.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative community & training-ground behavior (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  },
+  {
+    id: 'desert_eagle',
+    name: 'Desert Eagle',
+    category: 'Pistol',
+    effectiveRange: 'Mid',
+    firingCharacteristic: 'High-impact semi-auto pistol; crisp single-tap reset timing.',
+    recoilBehavior: 'Moderate single-shot vertical kick; penalizes rushed follow-ups.',
+    recoilKickFactor: 0.55,
+    spreadAngleDeg: 0.9,
+    recommendedScopeKey: 'redDot',
+    scopeCompatibility: ['General', 'Red Dot'],
+    aimingStyle: 'Controlled short-to-mid upward snap with clean release.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative weapon class behavior (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  },
+  {
+    id: 'woodpecker',
+    name: 'Woodpecker',
+    category: 'Marksman Rifle',
+    effectiveRange: 'Long',
+    firingCharacteristic: 'Semi-auto marksman rifle built for precision single headshots.',
+    recoilBehavior: 'Sharp vertical kick; high accuracy on first shot when still.',
+    recoilKickFactor: 0.62,
+    spreadAngleDeg: 0.55,
+    recommendedScopeKey: 'scope4x',
+    scopeCompatibility: ['Red Dot', '2X Scope', '4X Scope'],
+    aimingStyle: 'Precise micro-drag with brief pause between shots.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative marksman behavior (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  },
+  {
+    id: 'ac80',
+    name: 'AC80',
+    category: 'Marksman Rifle',
+    effectiveRange: 'Long',
+    firingCharacteristic: 'Marksman rifle rewarding consecutive 2-tap head/upper-body precision.',
+    recoilBehavior: 'Low-to-medium predictable vertical kick.',
+    recoilKickFactor: 0.5,
+    spreadAngleDeg: 0.6,
+    recommendedScopeKey: 'scope2x',
+    scopeCompatibility: ['Red Dot', '2X Scope', '4X Scope'],
+    aimingStyle: 'Steady mid/long vertical tracking drag.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative marksman behavior (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  },
+  {
+    id: 'mp40',
+    name: 'MP40',
+    category: 'SMG',
+    effectiveRange: 'Close',
+    firingCharacteristic: 'Very high fire-rate close-range SMG.',
+    recoilBehavior: 'Fast recoil bloom after 4–5 rounds; demands early vertical drag.',
+    recoilKickFactor: 0.88,
+    spreadAngleDeg: 2.3,
+    recommendedScopeKey: 'general',
+    scopeCompatibility: ['General'],
+    aimingStyle: 'Continuous close-range upward drag while strafing.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative SMG behavior (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  },
+  {
+    id: 'ump',
+    name: 'UMP',
+    category: 'SMG',
+    effectiveRange: 'Mid',
+    firingCharacteristic: 'Balanced SMG with controllable burst stability.',
+    recoilBehavior: 'Gradual recoil growth; handles red-dot tracking well.',
+    recoilKickFactor: 0.64,
+    spreadAngleDeg: 1.45,
+    recommendedScopeKey: 'redDot',
+    scopeCompatibility: ['General', 'Red Dot', '2X Scope'],
+    aimingStyle: 'Smooth diagonal drag on moving mid-close opponents.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative SMG behavior (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  },
+  {
+    id: 'scar',
+    name: 'SCAR',
+    category: 'Assault Rifle',
+    effectiveRange: 'Mid',
+    firingCharacteristic: 'Versatile mid-range automatic assault rifle.',
+    recoilBehavior: 'Steady predictable vertical recoil; wider bloom during sustained spray.',
+    recoilKickFactor: 0.6,
+    spreadAngleDeg: 1.25,
+    recommendedScopeKey: 'scope2x',
+    scopeCompatibility: ['Red Dot', '2X Scope', '4X Scope'],
+    aimingStyle: '2–4 round burst drag toward head level.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative AR behavior (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  },
+  {
+    id: 'groza',
+    name: 'Groza',
+    category: 'Assault Rifle',
+    effectiveRange: 'Mid',
+    firingCharacteristic: 'Stable high-precision AR.',
+    recoilBehavior: 'Tighter sustained recoil than high-kick ARs.',
+    recoilKickFactor: 0.52,
+    spreadAngleDeg: 1.0,
+    recommendedScopeKey: 'scope2x',
+    scopeCompatibility: ['Red Dot', '2X Scope', '4X Scope'],
+    aimingStyle: 'Clean short vertical drag.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative AR behavior (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  },
+  {
+    id: 'awm',
+    name: 'AWM',
+    category: 'Sniper',
+    effectiveRange: 'Long',
+    firingCharacteristic: 'Bolt-action sniper rifle; relies on scope flick + quick weapon switch.',
+    recoilBehavior: 'Single-shot reset.',
+    recoilKickFactor: 0.35,
+    spreadAngleDeg: 0.25,
+    recommendedScopeKey: 'sniperScope',
+    scopeCompatibility: ['Sniper Scope'],
+    aimingStyle: 'Fast scope-in flick and quick weapon switch.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative sniper behavior (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  },
+  {
+    id: 'm249',
+    name: 'M249',
+    category: 'LMG',
+    effectiveRange: 'Mid',
+    firingCharacteristic: 'High-capacity light machine gun.',
+    recoilBehavior: 'Sustained fire expands recoil spread noticeably.',
+    recoilKickFactor: 0.78,
+    spreadAngleDeg: 1.85,
+    recommendedScopeKey: 'scope2x',
+    scopeCompatibility: ['Red Dot', '2X Scope'],
+    aimingStyle: 'Short burst drag rather than continuous spray.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative LMG behavior (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  },
+  {
+    id: 'katana',
+    name: 'Katana',
+    category: 'Melee',
+    effectiveRange: 'Close',
+    firingCharacteristic: 'Close-quarters melee slash; camera speed governs turn-around swings.',
+    recoilBehavior: 'No firearm recoil.',
+    recoilKickFactor: 0.1,
+    spreadAngleDeg: 3.0,
+    recommendedScopeKey: 'general',
+    scopeCompatibility: ['General', 'Free Look'],
+    aimingStyle: 'Camera-flick tracking using General sensitivity.',
+    gameVersion: 'OB56',
+    dataSource: 'Qualitative melee movement check (simulator approximation)',
+    confidenceLevel: 'QUALITATIVE_APPROXIMATION',
+    isApproximation: true
+  }
+];
+<<<FILE:src/engines/virtualTesting/simulationEngine.ts>>>
+import type {
+  GameplayAnalysisReport,
+  MovementFingerprint,
+  SensitivityProfile,
+  SimScenarioConfig,
+  SimulationRun,
+  SimulationTrialMetric,
+  SimWeaponSpec
+} from '../../types';
+
+/** Mulberry32 deterministic PRNG so A/B sensitivity comparisons share identical scenario conditions */
+export function createSeededRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface ResolvedMovementModel {
+  label: string;
+  usedRealPlayerData: boolean;
+  dragSpeedPxPerSec: number;
+  dragDistancePx: number;
+  stabilityScore: number;
+  overshootTendency: number; // positive = tends to drag high, negative = tends to stop low
+  preferredDirectionality: number;
+}
+
+export function resolveMovementReference(params: {
+  fingerprint: MovementFingerprint;
+  gameplayReport: GameplayAnalysisReport | null;
+}): ResolvedMovementModel {
+  const { fingerprint, gameplayReport } = params;
+
+  if (gameplayReport) {
+    const hs = gameplayReport.metrics.headshotCount;
+    const os = gameplayReport.metrics.overshootCount;
+    const us = gameplayReport.metrics.undershootCount;
+    const total = Math.max(1, gameplayReport.metrics.totalShots);
+    const bias = (os - us) / total;
+
+    return {
+      label: `Gameplay Clip: ${gameplayReport.weaponName} (${new Date(gameplayReport.createdAt).toLocaleDateString()})`,
+      usedRealPlayerData: true,
+      dragSpeedPxPerSec: Math.max(
+        220,
+        gameplayReport.metrics.avgEstDragSpeed || fingerprint.avgDragSpeedPxPerSec || 520
+      ),
+      dragDistancePx: Math.max(
+        35,
+        gameplayReport.metrics.avgEstDragDistance || fingerprint.typicalDragDistancePx || 85
+      ),
+      stabilityScore: Math.max(
+        25,
+        gameplayReport.metrics.aimStabilityScore || fingerprint.aimStabilityScore || 70
+      ),
+      overshootTendency: Number((bias + (hs === 0 && os > 0 ? 0.15 : 0)).toFixed(2)),
+      preferredDirectionality: 0.9
+    };
+  }
+
+  if (fingerprint.status !== 'UNMEASURED' && fingerprint.avgDragSpeedPxPerSec) {
+    return {
+      label: `Touch Fingerprint (${fingerprint.sampleCount} samples)`,
+      usedRealPlayerData: true,
+      dragSpeedPxPerSec: fingerprint.avgDragSpeedPxPerSec,
+      dragDistancePx: fingerprint.typicalDragDistancePx ?? 80,
+      stabilityScore: fingerprint.aimStabilityScore ?? 72,
+      overshootTendency: 0,
+      preferredDirectionality: 0.92
+    };
+  }
+
+  return {
+    label: 'Generic Starting Baseline (No personal calibration/video yet)',
+    usedRealPlayerData: false,
+    dragSpeedPxPerSec: 520,
+    dragDistancePx: 82,
+    stabilityScore: 68,
+    overshootTendency: 0,
+    preferredDirectionality: 0.85
+  };
+}
+
+export function getDistanceMeters(band: SimScenarioConfig['distanceBand'], rng: () => number): number {
+  if (band === 'Close') return 8 + rng() * 4;
+  if (band === 'Mid') return 18 + rng() * 6;
+  if (band === 'Long') return 32 + rng() * 10;
+  return 9 + rng() * 28;
+}
+
+export function summarizeSimulationTrials(
+  trials: SimulationTrialMetric[],
+  stabilityScore: number
+): SimulationRun['metrics'] {
+  const n = Math.max(1, trials.length);
+  const avg = (vals: number[]) =>
+    Number((vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length)).toFixed(2));
+
+  const acq = trials.map((t) => t.acquisitionTimeMs);
+  const dev = trials.map((t) => t.aimDeviationDeg);
+  const over = trials.map((t) => t.overshootDeg);
+  const under = trials.map((t) => t.undershootDeg);
+  const corr = trials.map((t) => t.correctionCount);
+
+  const firstShotPct = Math.round((trials.filter((t) => t.firstShotHit).length / n) * 100);
+  const headPct = Math.round((trials.filter((t) => t.headAligned).length / n) * 100);
+  const netAdjustedPct = Math.round(
+    (trials.filter((t) => t.headAligned && !t.droppedByPacketLoss).length / n) * 100
+  );
+
+  // Consistency across repeated trials based on deviation variance
+  const meanDev = avg(dev);
+  const variance =
+    dev.reduce((acc, v) => acc + Math.pow(v - meanDev, 2), 0) / Math.max(1, dev.length);
+  const consistency = Math.max(0, Math.min(100, Math.round(100 - Math.sqrt(variance) * 18)));
+
+  return {
+    avgAcquisitionMs: Math.round(avg(acq)),
+    avgAimDeviationDeg: avg(dev),
+    avgOvershootDeg: avg(over),
+    avgUndershootDeg: avg(under),
+    firstShotAccuracyPct: firstShotPct,
+    headAlignmentPct: headPct,
+    avgCorrectionFrequency: avg(corr),
+    movementStabilityScore: Math.round(stabilityScore),
+    latencyAdjustedAccuracyPct: netAdjustedPct,
+    consistencyAcrossTrialsPct: consistency
+  };
+}
+
+export function runDeterministicBenchmark(params: {
+  playerId: string;
+  weapon: SimWeaponSpec;
+  sensitivityProfile: SensitivityProfile;
+  movementModel: ResolvedMovementModel;
+  scenario: SimScenarioConfig;
+  trialCount?: number;
+}): SimulationRun {
+  const {
+    playerId,
+    weapon,
+    sensitivityProfile,
+    movementModel,
+    scenario,
+    trialCount = 12
+  } = params;
+
+  const rng = createSeededRng(scenario.seed);
+  const scopeVal = sensitivityProfile.values[weapon.recommendedScopeKey];
+  const sensGain = scopeVal / Math.max(1, sensitivityProfile.scaleMax);
+  const speedNorm = movementModel.dragSpeedPxPerSec / 650;
+  const distNorm = movementModel.dragDistancePx / 90;
+
+  // Angular drag travel driven by player movement * sensitivity
+  const baseAngularTravelDeg = (0.55 + sensGain * 1.15) * (0.45 * speedNorm + 0.55 * distNorm);
+  const jitterNoiseScale = (100 - movementModel.stabilityScore) / 100;
+
+  const trials: SimulationTrialMetric[] = [];
+
+  for (let i = 0; i < trialCount; i += 1) {
+    const distanceM = getDistanceMeters(scenario.distanceBand, rng);
+    const neededHeadLiftDeg = Math.max(1.1, (1.6 / distanceM) * 18); // closer target demands larger upward angle
+
+    const targetMotionPenalty =
+      scenario.movementMode === 'STATIONARY'
+        ? 0
+        : scenario.targetSpeedMultiplier * (0.18 + rng() * 0.25);
+    const playerMovePenalty = scenario.playerMoving ? 0.22 : 0;
+
+    const effectivePingMs = Math.max(
+      0,
+      Math.round(
+        scenario.network.latencyMs + (rng() * 2 - 1) * scenario.network.jitterMs
+      )
+    );
+    const droppedByPacketLoss = rng() * 100 < scenario.network.packetLossPct;
+
+    // Simulate network timing drift when leading a moving target
+    const latencyDriftDeg =
+      scenario.movementMode === 'STATIONARY'
+        ? 0
+        : (effectivePingMs / 1000) * scenario.targetSpeedMultiplier * 1.4;
+
+    const randomTremor = (rng() * 2 - 1) * jitterNoiseScale * 0.75;
+    const simulatedDragDeg =
+      baseAngularTravelDeg * (1 + movementModel.overshootTendency * 0.25) +
+      randomTremor -
+      targetMotionPenalty * 0.2;
+
+    const verticalErrorDeg = simulatedDragDeg - neededHeadLiftDeg;
+    const overshootDeg = verticalErrorDeg > 0 ? Number(verticalErrorDeg.toFixed(2)) : 0;
+    const undershootDeg = verticalErrorDeg < 0 ? Number(Math.abs(verticalErrorDeg).toFixed(2)) : 0;
+
+    const lateralErrorDeg = Math.abs(
+      (rng() * 2 - 1) * (0.25 + jitterNoiseScale * 0.65 + playerMovePenalty) +
+        latencyDriftDeg * 0.45
+    );
+    const totalDeviationDeg = Number(
+      Math.hypot(verticalErrorDeg, lateralErrorDeg).toFixed(2)
+    );
+
+    // Head hitbox angular radius shrinks with distance
+    const headRadiusDeg = Math.max(0.35, (0.22 / distanceM) * 57.3);
+    const headAligned = totalDeviationDeg <= headRadiusDeg * 1.35;
+    const firstShotHit = totalDeviationDeg <= headRadiusDeg * 2.5 && !droppedByPacketLoss;
+
+    const correctionCount =
+      totalDeviationDeg <= headRadiusDeg
+        ? 0
+        : Math.min(4, Math.ceil(totalDeviationDeg / Math.max(0.3, headRadiusDeg)));
+
+    const acquisitionTimeMs = Math.round(
+      140 + (1 - sensGain * 0.35) * 180 + correctionCount * 75 + effectivePingMs * 0.6
+    );
+
+    trials.push({
+      trialIndex: i + 1,
+      acquisitionTimeMs,
+      aimDeviationDeg: totalDeviationDeg,
+      overshootDeg,
+      undershootDeg,
+      correctionCount,
+      headAligned,
+      firstShotHit,
+      droppedByPacketLoss,
+      effectivePingMs
+    });
+  }
+
+  return {
+    id: `sim_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    playerId,
+    mode: 'FINGERPRINT_REPLAY',
+    weaponId: weapon.id,
+    weaponName: weapon.name,
+    sensitivityProfileId: sensitivityProfile.id,
+    sensitivityProfileName: sensitivityProfile.name,
+    sensitivitySnapshot: { ...sensitivityProfile.values },
+    movementReferenceLabel: movementModel.label,
+    usedRealPlayerData: movementModel.usedRealPlayerData,
+    scenario: { ...scenario, network: { ...scenario.network } },
+    trials,
+    metrics: summarizeSimulationTrials(trials, movementModel.stabilityScore),
+    createdAt: new Date().toISOString()
+  };
+}
+
+export function compareSimulationRuns(a: SimulationRun, b: SimulationRun) {
+  return {
+    headAlignmentDeltaPct: b.metrics.headAlignmentPct - a.metrics.headAlignmentPct,
+    firstShotDeltaPct: b.metrics.firstShotAccuracyPct - a.metrics.firstShotAccuracyPct,
+    acquisitionDeltaMs: b.metrics.avgAcquisitionMs - a.metrics.avgAcquisitionMs,
+    overshootDeltaDeg: Number((b.metrics.avgOvershootDeg - a.metrics.avgOvershootDeg).toFixed(2)),
+    undershootDeltaDeg: Number((b.metrics.avgUndershootDeg - a.metrics.avgUndershootDeg).toFixed(2)),
+    consistencyDeltaPct: b.metrics.consistencyAcrossTrialsPct - a.metrics.consistencyAcrossTrialsPct
+  };
+}
