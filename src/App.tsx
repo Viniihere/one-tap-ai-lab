@@ -4,6 +4,7 @@ import { LabProvider, useLabStore } from './hooks/useLabStore';
 import { DashboardPage } from './pages/DashboardPage';
 import { DeviceIntelligencePage } from './pages/DeviceIntelligencePage';
 import { EngineRoadmapPage } from './pages/EngineRoadmapPage';
+import { GameplayAnalyzerPage } from './pages/GameplayAnalyzerPage';
 import { HudStudioPage } from './pages/HudStudioPage';
 import { PlayerIntelligencePage } from './pages/PlayerIntelligencePage';
 import { SensitivityManagerPage } from './pages/SensitivityManagerPage';
@@ -35,9 +36,9 @@ const LabRouter: React.FC = () => {
       case 'device': return <DeviceIntelligencePage />;
       case 'player': return <PlayerIntelligencePage />;
       case 'hud': return <HudStudioPage />;
+      case 'analyzer': return <GameplayAnalyzerPage />;
       case 'optimizer': return <SensitivityManagerPage />;
       case 'settings': return <SettingsPage />;
-      case 'analyzer':
       case 'simulator':
       case 'weapons':
       case 'knowledge':

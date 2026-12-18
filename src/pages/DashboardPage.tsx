@@ -9,7 +9,8 @@ import {
   Plus,
   Shield,
   Sliders,
-  Smartphone
+  Smartphone,
+  Video
 } from 'lucide-react';
 import { MetricCard } from '../components/common/MetricCard';
 import { useLabStore } from '../hooks/useLabStore';
@@ -23,6 +24,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
     activeDevice,
     activeSensitivityProfile,
     activeHudLayout,
+    gameplayReports,
     sensitivityHistory,
     createPlayerProfile
   } = useLabStore();
@@ -46,6 +48,8 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
   }
 
   const playerHistoryCount = sensitivityHistory.filter((h) => h.playerId === activePlayer.id).length;
+  const playerReports = gameplayReports.filter((r) => r.playerId === activePlayer.id);
+  const latestReport = playerReports[0] ?? null;
   const fp = activePlayer.movementFingerprint;
 
   return (
@@ -54,7 +58,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded bg-lab-red/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-lab-red">
-              PHASE 2 LIVE • CALIBRATION & HUD STUDIO
+              PHASE 3 LIVE • GAMEPLAY ANALYZER
             </span>
             <span className="rounded bg-lab-cyan/10 px-2 py-0.5 font-mono text-[11px] text-lab-cyan">
               {activePlayer.game} • {activePlayer.gameVersion}
@@ -140,18 +144,26 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
           value={fp.avgDragSpeedPxPerSec ? `${fp.avgDragSpeedPxPerSec} px/s` : fp.status}
           subtitle={
             fp.calibrationConsistencyPct !== null
-              ? `${fp.sampleCount} swipes • ${fp.calibrationConsistencyPct}% consistency`
-              : 'Run Touch Calibrator in Device Intelligence'
+              ? `${fp.sampleCount} samples • ${fp.calibrationConsistencyPct}% consistency`
+              : 'Calibrate in Device Intelligence'
           }
           icon={<Crosshair className="h-4 w-4" />}
         />
         <MetricCard
-          title="HUD / Configs"
-          value={activeHudLayout ? `${activeHudLayout.buttons.length} btns` : `${playerHistoryCount} revs`}
+          title="Latest Gameplay Clip"
+          value={
+            latestReport
+              ? latestReport.metrics.headshotRatePct !== null
+                ? `${latestReport.metrics.headshotRatePct}% HS`
+                : `${latestReport.metrics.totalShots} shots`
+              : `${playerHistoryCount} revs`
+          }
           subtitle={
-            activeHudLayout
-              ? `${activeHudLayout.name} (${activeHudLayout.overlaps.length} overlaps)`
-              : 'Open HUD Studio to map controls'
+            latestReport
+              ? `${latestReport.weaponName} • Stability ${latestReport.metrics.aimStabilityScore}/100`
+              : activeHudLayout
+                ? `${activeHudLayout.buttons.length} HUD buttons mapped`
+                : 'Upload clip in Gameplay Analyzer'
           }
           icon={<Gauge className="h-4 w-4" />}
         />
@@ -187,15 +199,15 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
 
         <button
           type="button"
-          onClick={() => onNavigate('player')}
+          onClick={() => onNavigate('analyzer')}
           className="rounded-xl border border-lab-border bg-lab-surface p-4 text-left hover:border-lab-cyan/50"
         >
           <div className="flex items-center justify-between text-lab-cyan">
-            <Crosshair className="h-4 w-4" />
+            <Video className="h-4 w-4" />
             <ArrowRight className="h-4 w-4" />
           </div>
-          <div className="mt-2 text-sm font-semibold text-white">3. Finger Conflicts</div>
-          <div className="mt-0.5 text-xs text-lab-muted">Inspect 4-finger claw & fingerprint</div>
+          <div className="mt-2 text-sm font-semibold text-white">3. Gameplay Analyzer</div>
+          <div className="mt-0.5 text-xs text-lab-muted">Upload MP4/MOV & inspect drags</div>
         </button>
 
         <button
@@ -246,7 +258,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
             <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <span>
-                Starting baseline only—not guaranteed headshots. Phase 3–5 adds gameplay video evidence & virtual simulator optimization.
+                Starting baseline only—Phase 4 Simulator & Phase 5 Optimizer will generate verified A/B alternatives from your video data.
               </span>
             </div>
           )}
@@ -255,30 +267,55 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
         <div className="rounded-2xl border border-lab-border bg-lab-surface p-5">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-white">Finger Responsibility Map</h2>
-              <p className="text-xs text-lab-muted">Layout: {activePlayer.playstyle}</p>
+              <h2 className="text-base font-semibold text-white">Latest Gameplay Evidence</h2>
+              <p className="text-xs text-lab-muted">
+                {latestReport ? `${latestReport.weaponName} • ${latestReport.gameMode}` : 'No clip analyzed yet'}
+              </p>
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('player')}
+              onClick={() => onNavigate('analyzer')}
               className="inline-flex items-center gap-1 font-mono text-xs text-lab-cyan hover:underline"
             >
-              Edit Mapping <ArrowRight className="h-3.5 w-3.5" />
+              Open Analyzer <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="mt-4 space-y-2.5">
-            {activePlayer.fingerMapping.map((item) => (
-              <div
-                key={item.finger}
-                className="flex flex-col justify-between gap-1 rounded-lg border border-lab-border bg-lab-card px-3.5 py-2.5 sm:flex-row sm:items-center"
-              >
-                <span className="font-mono text-xs font-semibold text-lab-red">
-                  {item.finger.replace('_', ' ')}
-                </span>
-                <span className="text-xs text-zinc-300">{item.actions.join(' • ')}</span>
+          {latestReport ? (
+            <div className="mt-4 space-y-2.5 text-xs">
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg border border-lab-border bg-lab-card p-2.5">
+                  <div className="text-[10px] text-lab-muted">Headshots</div>
+                  <div className="font-mono text-base font-bold text-emerald-400">
+                    {latestReport.metrics.headshotRatePct ?? '—'}%
+                  </div>
+                </div>
+                <div className="rounded-lg border border-lab-border bg-lab-card p-2.5">
+                  <div className="text-[10px] text-lab-muted">Overshoots</div>
+                  <div className="font-mono text-base font-bold text-lab-red">
+                    {latestReport.metrics.overshootCount}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-lab-border bg-lab-card p-2.5">
+                  <div className="text-[10px] text-lab-muted">Undershoots</div>
+                  <div className="font-mono text-base font-bold text-amber-300">
+                    {latestReport.metrics.undershootCount}
+                  </div>
+                </div>
               </div>
-            ))}
-          </div>
+              {latestReport.diagnoses[0] && (
+                <div className="rounded-lg border border-lab-border bg-lab-card p-3">
+                  <div className="font-semibold text-white">{latestReport.diagnoses[0].issue}</div>
+                  <div className="mt-1 text-[11px] text-lab-muted">
+                    {latestReport.diagnoses[0].recommendationHint}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="mt-4 text-xs text-lab-muted">
+              Record a 20–45 second Training Grounds or Clash Squad clip on your Nothing Phone 2 and open Gameplay Analyzer to extract drag patterns and shot diagnostics locally.
+            </p>
+          )}
         </div>
       </div>
 
@@ -292,7 +329,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: NavigationTab) => void 
         <div className="mt-3 flex items-center gap-2 text-xs text-lab-muted">
           <Shield className="h-3.5 w-3.5 text-lab-cyan" />
           <span>
-            Zero paid APIs active. All calibration, HUD OCR, and sensitivity history run locally in your browser.
+            Zero paid APIs active. Videos stay strictly on your phone; nothing is uploaded externally.
           </span>
         </div>
       </div>
