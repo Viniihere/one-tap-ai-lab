@@ -28,6 +28,8 @@ import type {
   GameplayAnalysisReport,
   HudLayout,
   LabExportBundle,
+  OptimizationRun,
+  OptimizedRecommendationProfile,
   PlaystyleClaw,
   PlayerProfile,
   SensitivityHistoryEntry,
@@ -48,6 +50,7 @@ interface LabContextValue {
   hudLayouts: HudLayout[];
   gameplayReports: GameplayAnalysisReport[];
   simulationRuns: SimulationRun[];
+  optimizationRuns: OptimizationRun[];
   activePlayer: PlayerProfile | null;
   activeDevice: DeviceProfile | null;
   activeSensitivityProfile: SensitivityProfile | null;
@@ -73,6 +76,12 @@ interface LabContextValue {
   deleteGameplayReport: (reportId: string) => Promise<void>;
   saveSimulationRun: (run: SimulationRun) => Promise<SimulationRun>;
   deleteSimulationRun: (runId: string) => Promise<void>;
+  saveOptimizationRun: (run: OptimizationRun) => Promise<OptimizationRun>;
+  applyRecommendedProfile: (
+    rec: OptimizedRecommendationProfile,
+    baseline: SensitivityProfile
+  ) => Promise<SensitivityProfile>;
+  markProfileVerifiedByGameplay: (profileId: string, evidenceNote: string) => Promise<void>;
   setActiveSensitivityProfile: (profileId: string) => Promise<void>;
   saveSensitivityChanges: (
     profile: SensitivityProfile,
@@ -100,11 +109,12 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [hudLayouts, setHudLayouts] = useState<HudLayout[]>([]);
   const [gameplayReports, setGameplayReports] = useState<GameplayAnalysisReport[]>([]);
   const [simulationRuns, setSimulationRuns] = useState<SimulationRun[]>([]);
+  const [optimizationRuns, setOptimizationRuns] = useState<OptimizationRun[]>([]);
   const [activePlayerId, setActivePlayerId] = useState<string>('');
 
   const hydrate = useCallback(async () => {
     try {
-      let [p, d, sp, sh, tc, hl, gr, sr] = await Promise.all([
+      let [p, d, sp, sh, tc, hl, gr, sr, op] = await Promise.all([
         dbGetAll<PlayerProfile>('players'),
         dbGetAll<DeviceProfile>('devices'),
         dbGetAll<SensitivityProfile>('sensitivityProfiles'),
@@ -112,7 +122,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dbGetAll<TouchCalibrationSession>('touchCalibrations'),
         dbGetAll<HudLayout>('hudLayouts'),
         dbGetAll<GameplayAnalysisReport>('gameplayReports'),
-        dbGetAll<SimulationRun>('simulationRuns')
+        dbGetAll<SimulationRun>('simulationRuns'),
+        dbGetAll<OptimizationRun>('optimizationRuns')
       ]);
 
       if (p.length === 0) {
@@ -156,6 +167,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       setSimulationRuns(
         [...sr].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      );
+      setOptimizationRuns(
+        [...op].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       );
       setActivePlayerId(chosenPlayerId);
       setReady(true);
@@ -499,6 +513,12 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSimulationRuns((prev) => prev.filter((r) => r.id !== runId));
   }, []);
 
+  const saveOptimizationRun = useCallback(async (run: OptimizationRun) => {
+    await dbPut('optimizationRuns', run);
+    setOptimizationRuns((prev) => [run, ...prev.filter((r) => r.id !== run.id)]);
+    return run;
+  }, []);
+
   const setActiveSensitivityProfile = useCallback(
     async (profileId: string) => {
       if (!activePlayer) return;
@@ -511,6 +531,74 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setPlayers((prev) => prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p)));
     },
     [activePlayer]
+  );
+
+  const applyRecommendedProfile = useCallback(
+    async (rec: OptimizedRecommendationProfile, baseline: SensitivityProfile) => {
+      const now = new Date().toISOString();
+      const created: SensitivityProfile = {
+        ...baseline,
+        id: `sen_opt_${Date.now()}`,
+        name: `${rec.title} (${new Date().toLocaleDateString()})`,
+        tag: rec.variant,
+        values: sanitizeSensitivityValues(rec.values, baseline.scaleMax),
+        additionalSettings: {
+          ...baseline.additionalSettings,
+          fireButtonSizePercent: rec.recommendedFireButtonSize
+        },
+        verifiedByGameplay: false,
+        notes: `Generated from ${baseline.name}. Confidence: ${rec.overallConfidence}. Test in Free Fire MAX Training Grounds before verifying.`,
+        createdAt: now,
+        updatedAt: now
+      };
+
+      const hist = buildHistoryEntry({
+        playerId: created.playerId,
+        profile: created,
+        previousValues: baseline.values,
+        previousFireButtonSize: baseline.additionalSettings.fireButtonSizePercent,
+        reason: `Created ${rec.title} candidate from optimizer`,
+        evidenceSummary: `Sim Head Align: ${rec.simBenchmarkSummary.baselineHeadAlignPct}% -> ${rec.simBenchmarkSummary.candidateHeadAlignPct}%`,
+        changeType: 'OPTIMIZER_CANDIDATE'
+      });
+
+      await dbPut('sensitivityProfiles', created);
+      await dbPut('sensitivityHistory', hist);
+      setSensitivityProfiles((prev) => [...prev, created]);
+      setSensitivityHistory((prev) => [hist, ...prev]);
+      await setActiveSensitivityProfile(created.id);
+      return created;
+    },
+    [setActiveSensitivityProfile]
+  );
+
+  const markProfileVerifiedByGameplay = useCallback(
+    async (profileId: string, evidenceNote: string) => {
+      const target = sensitivityProfiles.find((s) => s.id === profileId);
+      if (!target) return;
+      const verifiedProfile: SensitivityProfile = {
+        ...target,
+        verifiedByGameplay: true,
+        notes: `${target.notes}\n[VERIFIED]: ${evidenceNote}`,
+        updatedAt: new Date().toISOString()
+      };
+      const hist = buildHistoryEntry({
+        playerId: verifiedProfile.playerId,
+        profile: verifiedProfile,
+        previousValues: target.values,
+        previousFireButtonSize: target.additionalSettings.fireButtonSizePercent,
+        reason: 'Verified with real before/after gameplay video comparison',
+        evidenceSummary: evidenceNote,
+        changeType: 'MANUAL_EDIT'
+      });
+      await dbPut('sensitivityProfiles', verifiedProfile);
+      await dbPut('sensitivityHistory', hist);
+      setSensitivityProfiles((prev) =>
+        prev.map((s) => (s.id === verifiedProfile.id ? verifiedProfile : s))
+      );
+      setSensitivityHistory((prev) => [hist, ...prev]);
+    },
+    [sensitivityProfiles]
   );
 
   const saveSensitivityChanges = useCallback(
@@ -657,6 +745,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         hudLayouts,
         gameplayReports,
         simulationRuns,
+        optimizationRuns,
         activePlayer,
         activeDevice,
         activeSensitivityProfile,
@@ -675,6 +764,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteGameplayReport,
         saveSimulationRun,
         deleteSimulationRun,
+        saveOptimizationRun,
+        applyRecommendedProfile,
+        markProfileVerifiedByGameplay,
         setActiveSensitivityProfile,
         saveSensitivityChanges,
         cloneSensitivityProfile,
