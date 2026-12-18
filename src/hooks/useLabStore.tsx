@@ -32,6 +32,7 @@ import type {
   PlayerProfile,
   SensitivityHistoryEntry,
   SensitivityProfile,
+  SimulationRun,
   TouchCalibrationSession,
   TouchCalibrationTrial
 } from '../types';
@@ -46,6 +47,7 @@ interface LabContextValue {
   touchCalibrations: TouchCalibrationSession[];
   hudLayouts: HudLayout[];
   gameplayReports: GameplayAnalysisReport[];
+  simulationRuns: SimulationRun[];
   activePlayer: PlayerProfile | null;
   activeDevice: DeviceProfile | null;
   activeSensitivityProfile: SensitivityProfile | null;
@@ -69,6 +71,8 @@ interface LabContextValue {
   saveGameplayReport: (report: GameplayAnalysisReport) => Promise<GameplayAnalysisReport>;
   updateGameplayReport: (report: GameplayAnalysisReport) => Promise<GameplayAnalysisReport>;
   deleteGameplayReport: (reportId: string) => Promise<void>;
+  saveSimulationRun: (run: SimulationRun) => Promise<SimulationRun>;
+  deleteSimulationRun: (runId: string) => Promise<void>;
   setActiveSensitivityProfile: (profileId: string) => Promise<void>;
   saveSensitivityChanges: (
     profile: SensitivityProfile,
@@ -95,18 +99,20 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [touchCalibrations, setTouchCalibrations] = useState<TouchCalibrationSession[]>([]);
   const [hudLayouts, setHudLayouts] = useState<HudLayout[]>([]);
   const [gameplayReports, setGameplayReports] = useState<GameplayAnalysisReport[]>([]);
+  const [simulationRuns, setSimulationRuns] = useState<SimulationRun[]>([]);
   const [activePlayerId, setActivePlayerId] = useState<string>('');
 
   const hydrate = useCallback(async () => {
     try {
-      let [p, d, sp, sh, tc, hl, gr] = await Promise.all([
+      let [p, d, sp, sh, tc, hl, gr, sr] = await Promise.all([
         dbGetAll<PlayerProfile>('players'),
         dbGetAll<DeviceProfile>('devices'),
         dbGetAll<SensitivityProfile>('sensitivityProfiles'),
         dbGetAll<SensitivityHistoryEntry>('sensitivityHistory'),
         dbGetAll<TouchCalibrationSession>('touchCalibrations'),
         dbGetAll<HudLayout>('hudLayouts'),
-        dbGetAll<GameplayAnalysisReport>('gameplayReports')
+        dbGetAll<GameplayAnalysisReport>('gameplayReports'),
+        dbGetAll<SimulationRun>('simulationRuns')
       ]);
 
       if (p.length === 0) {
@@ -147,6 +153,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       setGameplayReports(
         [...gr].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      );
+      setSimulationRuns(
+        [...sr].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       );
       setActivePlayerId(chosenPlayerId);
       setReady(true);
@@ -470,15 +479,24 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const updateGameplayReport = useCallback(
-    async (report: GameplayAnalysisReport) => {
-      return saveGameplayReport(report);
-    },
+    async (report: GameplayAnalysisReport) => saveGameplayReport(report),
     [saveGameplayReport]
   );
 
   const deleteGameplayReport = useCallback(async (reportId: string) => {
     await dbDelete('gameplayReports', reportId);
     setGameplayReports((prev) => prev.filter((r) => r.id !== reportId));
+  }, []);
+
+  const saveSimulationRun = useCallback(async (run: SimulationRun) => {
+    await dbPut('simulationRuns', run);
+    setSimulationRuns((prev) => [run, ...prev.filter((r) => r.id !== run.id)]);
+    return run;
+  }, []);
+
+  const deleteSimulationRun = useCallback(async (runId: string) => {
+    await dbDelete('simulationRuns', runId);
+    setSimulationRuns((prev) => prev.filter((r) => r.id !== runId));
   }, []);
 
   const setActiveSensitivityProfile = useCallback(
@@ -638,6 +656,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         touchCalibrations,
         hudLayouts,
         gameplayReports,
+        simulationRuns,
         activePlayer,
         activeDevice,
         activeSensitivityProfile,
@@ -654,6 +673,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         saveGameplayReport,
         updateGameplayReport,
         deleteGameplayReport,
+        saveSimulationRun,
+        deleteSimulationRun,
         setActiveSensitivityProfile,
         saveSensitivityChanges,
         cloneSensitivityProfile,
